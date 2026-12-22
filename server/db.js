@@ -30,6 +30,13 @@ export function verifyPassword(password, storedHash) {
   return crypto.timingSafeEqual(derived, keyBuf)
 }
 
+function ensureColumn(table, column, definition) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all()
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`)
+  }
+}
+
 export function initDb() {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -40,7 +47,7 @@ export function initDb() {
       password_hash TEXT,
       role TEXT NOT NULL DEFAULT 'Accounts',
       company TEXT NOT NULL DEFAULT 'Nucleus Agro Foods Pvt. Ltd.',
-      avatar_initials TEXT NOT NULL DEFAULT 'AG',
+      avatar_initials TEXT NOT NULL DEFAULT 'NU',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -97,7 +104,7 @@ export function initDb() {
       gst_rate REAL NOT NULL DEFAULT 5,
       stock_qty REAL NOT NULL DEFAULT 0,
       reorder_level REAL NOT NULL DEFAULT 20,
-      warehouse TEXT NOT NULL DEFAULT 'Indore Central Silo',
+      warehouse TEXT NOT NULL DEFAULT 'Main Warehouse',
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -106,7 +113,7 @@ export function initDb() {
       po_number TEXT UNIQUE NOT NULL,
       customer_po_number TEXT,
       party_id INTEGER NOT NULL,
-      owner_name TEXT NOT NULL DEFAULT 'Anurag Upadhyay',
+      owner_name TEXT NOT NULL DEFAULT 'Operations',
       order_date TEXT NOT NULL,
       expiry_date TEXT,
       delivery_date TEXT NOT NULL,
@@ -268,9 +275,13 @@ export function initDb() {
       purchase_bill_no TEXT,
       net_amount REAL NOT NULL,
       applied_credits REAL NOT NULL DEFAULT 0,
+      vendor_advance REAL NOT NULL DEFAULT 0,
+      remarks TEXT,
+      approved_by TEXT,
       tab_status TEXT NOT NULL DEFAULT 'pending'
         CHECK (tab_status IN ('pending', 'sent_for_approval', 'approved', 'partially_approved', 'rejected', 'cancelled', 'initiated', 'processed', 'on_hold')),
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (party_id) REFERENCES parties(id)
     );
 
@@ -302,45 +313,131 @@ export function initDb() {
     );
   `)
 
-  seedIfEmpty()
+  // Safe forward migrations for existing databases
+  ensureColumn('payment_requests', 'vendor_advance', 'REAL NOT NULL DEFAULT 0')
+  ensureColumn('payment_requests', 'remarks', 'TEXT')
+  ensureColumn('payment_requests', 'approved_by', 'TEXT')
+  ensureColumn('payment_requests', 'updated_at', "TEXT NOT NULL DEFAULT ''")
+
+  ensureBaseSetup()
+
+  // Clean slate by default so fresh production deployments start with zero mock rows.
+  // Set SEED_DEMO_DATA=true to populate realistic sample records for evaluation.
+  if (process.env.SEED_DEMO_DATA === 'true') {
+    seedDemoDataIfEmpty()
+  }
 }
 
-function seedIfEmpty() {
+export function getOperationalCounts() {
+  const tables = [
+    'parties',
+    'skus',
+    'purchase_orders',
+    'invoices',
+    'shipments',
+    'auctions',
+    'purchase_bills',
+    'payment_requests',
+    'bank_transactions',
+    'customer_payments',
+    'conversations',
+  ]
+  const counts = {}
+  let total = 0
+  for (const t of tables) {
+    const c = db.prepare(`SELECT COUNT(*) AS count FROM ${t}`).get().count
+    counts[t] = c
+    total += c
+  }
+  return { counts, total }
+}
+
+export function clearAllOperationalData() {
+  db.exec('PRAGMA foreign_keys = OFF;')
+  const tables = [
+    'po_activities',
+    'purchase_order_items',
+    'shipments',
+    'invoices',
+    'conversations',
+    'auction_bids',
+    'auctions',
+    'payment_requests',
+    'purchase_bills',
+    'customer_payments',
+    'bank_transactions',
+    'purchase_orders',
+    'skus',
+    'parties',
+  ]
+  for (const t of tables) {
+    db.exec(`DELETE FROM ${t};`)
+    db.exec(`DELETE FROM sqlite_sequence WHERE name = '${t}';`)
+  }
+  db.exec('PRAGMA foreign_keys = ON;')
+  return getOperationalCounts()
+}
+
+function ensureBaseSetup() {
   const userCount = db.prepare('SELECT COUNT(*) AS count FROM users').get().count
-  if (userCount > 0) return
+  if (userCount === 0) {
+    const adminEmail = process.env.ADMIN_EMAIL || 'demo@nucleus-open.local'
+    const adminPassword = process.env.ADMIN_PASSWORD || 'nucleus123'
+    const adminName = process.env.ADMIN_NAME || 'Aarav Sharma'
+    const adminPhone = process.env.ADMIN_PHONE || '9876543210'
+    const initials = adminName
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join('') || 'NU'
 
-  const insertUser = db.prepare(`
-    INSERT INTO users (name, email, phone, password_hash, role, company, avatar_initials)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `)
-  const demoUser = insertUser.run(
-    'Aarav Sharma',
-    'demo@nucleus-open.local',
-    '9876543210',
-    hashPassword('nucleus123'),
-    'Accounts',
-    'Nucleus Agro Foods Pvt. Ltd.',
-    'AS',
-  )
-  const demoUserId = Number(demoUser.lastInsertRowid)
+    db.prepare(`
+      INSERT INTO users (name, email, phone, password_hash, role, company, avatar_initials)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      adminName,
+      adminEmail,
+      adminPhone,
+      hashPassword(adminPassword),
+      'Accounts',
+      process.env.COMPANY_NAME || 'Nucleus Open',
+      initials,
+    )
+  }
 
-  const defaultSettings = {
-    company_name: 'Nucleus Agro Foods Pvt. Ltd.',
-    company_gstin: '07AABCN4821F1Z5',
-    company_address: 'Plot 14, Sector 44, Gurugram, Haryana 122003',
-    po_prefix: 'PO-2026-',
-    invoice_prefix: 'INV-2026-',
-    default_payment_terms: 'Net 15',
-    default_gst_rate: '5',
-    auto_approve_threshold: '500000',
-    require_approval_above_threshold: 'true',
-    allow_partial_dispatch: 'true',
-    currency: 'INR',
+  const settingCount = db.prepare('SELECT COUNT(*) AS count FROM settings').get().count
+  if (settingCount === 0) {
+    const defaultSettings = {
+      company_name: process.env.COMPANY_NAME || 'Your Company Pvt. Ltd.',
+      company_gstin: '',
+      company_address: '',
+      po_prefix: 'PO-2026-',
+      invoice_prefix: 'INV-2026-',
+      pr_prefix: 'PR-',
+      bill_prefix: 'PB/26-27/',
+      payment_prefix: 'CP/26-27/',
+      default_payment_terms: 'Net 15',
+      default_gst_rate: '5',
+      auto_approve_threshold: '500000',
+      require_approval_above_threshold: 'true',
+      allow_partial_dispatch: 'true',
+      currency: 'INR',
+    }
+    const insertSetting = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)')
+    for (const [k, v] of Object.entries(defaultSettings)) {
+      insertSetting.run(k, v)
+    }
   }
-  const insertSetting = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)')
-  for (const [k, v] of Object.entries(defaultSettings)) {
-    insertSetting.run(k, v)
-  }
+}
+
+function seedDemoDataIfEmpty() {
+  const existingParties = db.prepare('SELECT COUNT(*) AS count FROM parties').get().count
+  if (existingParties > 0) return
+
+  const demoUser = db.prepare('SELECT id FROM users ORDER BY id ASC LIMIT 1').get()
+  const demoUserId = demoUser ? demoUser.id : null
 
   const partiesData = [
     ['Suruchi Dairy Foods LLP', 'buyer', 'approved', '27AADCS1924K1Z2', 'Rajesh Patil', '9820112233', 'procurement@suruchidairy.example', 'Pune', 'Maharashtra', 'MIDC Chakan Phase II, Pune 410501', 4500000, 1280000, 'Net 15'],
@@ -349,10 +446,6 @@ function seedIfEmpty() {
     ['Guru Ji Agro Mills', 'both', 'approved', '09AAFCG3190Q1Z1', 'Jitendra Ahuja', '9897223344', 'desk@gurujiagro.example', 'Agra', 'Uttar Pradesh', 'Nunhai Industrial Estate, Agra 282006', 3500000, 410000, 'Net 15'],
     ['Kaveri Flour & Grain Co.', 'buyer', 'approved', '29AABCK7741P1Z9', 'Suresh Rao', '9845667788', 'buy@kaverigrain.example', 'Bengaluru', 'Karnataka', 'APMC Yard Yeshwanthpur, Bengaluru 560022', 5500000, 1620000, 'Net 21'],
     ['Narmada Oilseeds Refinery', 'supplier', 'approved', '23AADCN5102L1Z7', 'Deepak Jain', '9826334455', 'sales@narmadaoil.example', 'Indore', 'Madhya Pradesh', 'Sanwer Road Sector E, Indore 452015', 7500000, 890000, 'LC 30 Days'],
-    ['Deccan Pulses & Spices', 'supplier', 'in_review', '36AAEFD9081B1Z3', 'Ananya Reddy', '9849556677', 'supply@deccanpulses.example', 'Hyderabad', 'Telangana', 'Begum Bazar Commodity Hub, Hyderabad 500012', 4000000, 315000, 'Net 7'],
-    ['Bharat Cold Chain Foods', 'buyer', 'pending', '24AAACB6123E1Z6', 'Manish Mehta', '9825119900', 'sourcing@bharatfoods.example', 'Ahmedabad', 'Gujarat', 'Naroda GIDC Phase IV, Ahmedabad 382330', 4200000, 980000, 'Net 15'],
-    ['Sael Agri Commodities Ltd.', 'buyer', 'approved', '09ABHCS0922Q1ZT', 'Jasbir Singh', '9005092108', 'paddy@saelagri.example', 'Ghaziabad', 'Uttar Pradesh', 'NH-24 Logistics Hub, Ghaziabad 201009', 8000000, 1450000, 'Net 15'],
-    ['Kisan Traders', 'supplier', 'approved', '10BQXPJ1676H1ZM', 'Dibya Jaiswal', '8299132474', 'desk@kisantraders.example', 'Patna', 'Bihar', 'Gulzarbagh Mandi, Patna 800007', 2800000, 290000, 'Net 7'],
   ]
   const insertParty = db.prepare(`
     INSERT INTO parties (name, type, approval_status, gstin, contact_person, phone, email, city, state, address, credit_limit, outstanding_balance, payment_terms)
@@ -364,13 +457,8 @@ function seedIfEmpty() {
     ['SKU-RICE-1121', '1121 Steam Basmati Rice', 'Grains & Rice', '10063020', 'Sortex 8.3mm · <12% moisture', 'MT', 84500, 5, 185, 40, 'Karnal Silo A'],
     ['SKU-WHEAT-MP', 'MP Sharbati Wheat', 'Grains & Rice', '10019910', 'FAQ Grade · Protein 12.5%', 'MT', 31200, 0, 420, 100, 'Indore Central Silo'],
     ['SKU-CHANA-DAL', 'Chana Dal Split (Bold)', 'Pulses & Dal', '07132000', 'Unpolished · 99% purity', 'MT', 72800, 5, 96, 25, 'Indore Central Silo'],
-    ['SKU-TUR-DAL', 'Tur / Arhar Dal (Fatka)', 'Pulses & Dal', '07136000', 'Sortex · Low dust', 'MT', 118500, 5, 48, 20, 'Hyderabad Hub'],
     ['SKU-SOY-OIL', 'Refined Soybean Oil (Bulk)', 'Edible Oils', '15079010', 'Food Grade · Flexi/Tanker', 'MT', 106400, 5, 112, 30, 'Indore Refinery'],
     ['SKU-SUGAR-M30', 'Sugar M-30 Crystal', 'Sweeteners', '17019990', 'ICUMSA <100 · 50kg PP bags', 'MT', 39600, 5, 340, 80, 'Pune Depot'],
-    ['SKU-MAIZE-YEL', 'Yellow Feed Maize', 'Grains & Rice', '10059000', 'Moisture <14% · Clean', 'MT', 23800, 0, 510, 120, 'Agra Godown B'],
-    ['SKU-MUSTARD', 'Mustard Seed (42% Oil)', 'Oilseeds', '12075090', 'Lab verified oil content', 'MT', 58900, 5, 140, 35, 'Karnal Silo A'],
-    ['SKU-ATTA-WH', 'Chakki Whole Wheat Atta', 'Flours', '11010000', '25kg commercial sacks', 'MT', 35400, 5, 220, 50, 'Agra Godown B'],
-    ['SKU-BESAN-PR', 'Premium Gram Flour (Besan)', 'Flours', '11061000', 'Fine mesh · 50kg bags', 'MT', 81500, 5, 64, 15, 'Bengaluru Warehouse'],
   ]
   const insertSku = db.prepare(`
     INSERT INTO skus (code, name, category, hsn_code, grade, unit, unit_rate, gst_rate, stock_qty, reorder_level, warehouse)
@@ -381,414 +469,31 @@ function seedIfEmpty() {
     return { id, code: row[0], name: row[1], category: row[2], hsn_code: row[3], grade: row[4], unit: row[5], unit_rate: row[6], gst_rate: row[7] }
   })
 
-  const posSeed = [
-    {
-      po_number: 'PO-2026-0148',
-      customer_po_number: 'PO065287-1226PWL',
-      party_idx: 0,
-      owner_name: 'Anurag Upadhyay',
-      order_date: '2026-12-19',
-      expiry_date: '2026-12-30',
-      delivery_date: '2026-12-28',
-      status: 'approved',
-      deal_type: 'Direct',
-      delivery_type: 'FOR',
-      payment_terms: 'Net 15',
-      delivery_location: 'MIDC Chakan Phase II, Pune',
-      dispatched_qty: 0,
-      files_count: 7,
-      notes: 'Moisture report required prior to gate entry. Deliver in 25kg stitched bags.',
-      items: [
-        { sku_idx: 5, qty: 40, unit_rate: 39200.5 },
-        { sku_idx: 4, qty: 12, unit_rate: 105800.25 },
-      ],
-    },
-    {
-      po_number: 'PO-2026-0147',
-      customer_po_number: '',
-      party_idx: 1,
-      owner_name: 'Rachit K Dogra',
-      order_date: '2026-12-18',
-      expiry_date: '2026-12-28',
-      delivery_date: '2026-12-26',
-      status: 'in_transit',
-      deal_type: 'Reverse Auction',
-      delivery_type: 'FOR',
-      payment_terms: 'Net 30',
-      delivery_location: 'GT Road Plant 2, Karnal',
-      dispatched_qty: 28,
-      files_count: 6,
-      notes: 'Awarded via RFQ-2026-0041. E-way bill generated and attached with LR.',
-      items: [
-        { sku_idx: 0, qty: 28, unit_rate: 83900 },
-        { sku_idx: 7, qty: 14, unit_rate: 58200 },
-      ],
-    },
-    {
-      po_number: 'PO-2026-0146',
-      customer_po_number: '14698438',
-      party_idx: 4,
-      owner_name: 'Anurag Upadhyay',
-      order_date: '2026-12-16',
-      expiry_date: '2027-01-18',
-      delivery_date: '2026-12-24',
-      status: 'pending_approval',
-      deal_type: 'Contract',
-      delivery_type: 'FOR',
-      payment_terms: 'Net 21',
-      delivery_location: 'APMC Yard Yeshwanthpur, Bengaluru',
-      dispatched_qty: 0,
-      files_count: 3,
-      notes: 'Q4 contract tranche #3. Awaiting finance credit clearance.',
-      items: [
-        { sku_idx: 1, qty: 65, unit_rate: 31000 },
-        { sku_idx: 8, qty: 22, unit_rate: 35200 },
-      ],
-    },
-    {
-      po_number: 'PO-2026-0145',
-      customer_po_number: '14714909',
-      party_idx: 7,
-      owner_name: 'Rachit K Dogra',
-      order_date: '2026-12-14',
-      expiry_date: '2027-01-15',
-      delivery_date: '2026-12-21',
-      status: 'delivered',
-      deal_type: 'Direct',
-      delivery_type: 'FOR',
-      payment_terms: 'Net 15',
-      delivery_location: 'Naroda GIDC Phase IV, Ahmedabad',
-      dispatched_qty: 30,
-      files_count: 6,
-      notes: 'GRN confirmed by warehouse QC with zero shortage.',
-      items: [
-        { sku_idx: 2, qty: 18, unit_rate: 72400 },
-        { sku_idx: 9, qty: 12, unit_rate: 81000 },
-      ],
-    },
-    {
-      po_number: 'PO-2026-0144',
-      customer_po_number: '',
-      party_idx: 3,
-      owner_name: 'Tarun Singla',
-      order_date: '2026-12-12',
-      expiry_date: '',
-      delivery_date: '2026-12-30',
-      status: 'draft',
-      deal_type: 'Direct',
-      delivery_type: 'Ex-Factory',
-      payment_terms: 'Net 15',
-      delivery_location: 'Nunhai Industrial Estate, Agra',
-      dispatched_qty: 0,
-      files_count: 1,
-      notes: 'Draft rate confirmation pending final lab assay.',
-      items: [{ sku_idx: 6, qty: 80, unit_rate: 23500 }],
-    },
-    {
-      po_number: 'PO-2026-0143',
-      customer_po_number: '',
-      party_idx: 5,
-      owner_name: 'Rahul Gupta',
-      order_date: '2026-12-10',
-      expiry_date: '2026-12-28',
-      delivery_date: '2026-12-19',
-      status: 'in_transit',
-      deal_type: 'Reverse Auction',
-      delivery_type: 'FOR',
-      payment_terms: 'LC 30 Days',
-      delivery_location: 'Sanwer Road Depot, Indore',
-      dispatched_qty: 16,
-      files_count: 4,
-      notes: 'Tanker 1 dispatched; Tanker 2 scheduled tomorrow morning.',
-      items: [{ sku_idx: 4, qty: 24, unit_rate: 105200 }],
-    },
-    {
-      po_number: 'PO-2026-0142',
-      customer_po_number: '',
-      party_idx: 6,
-      owner_name: 'Anurag Upadhyay',
-      order_date: '2026-12-08',
-      expiry_date: '2026-12-20',
-      delivery_date: '2026-12-15',
-      status: 'delivered',
-      deal_type: 'Direct',
-      delivery_type: 'FOR',
-      payment_terms: 'Net 7',
-      delivery_location: 'Begum Bazar Hub, Hyderabad',
-      dispatched_qty: 15,
-      files_count: 5,
-      notes: 'Completed on schedule. Invoice settled via RTGS.',
-      items: [{ sku_idx: 3, qty: 15, unit_rate: 117900 }],
-    },
-    {
-      po_number: 'PO-2026-0141',
-      customer_po_number: 'SHC/26-27/814',
-      party_idx: 2,
-      owner_name: 'Rachit K Dogra',
-      order_date: '2026-12-05',
-      expiry_date: '2026-12-28',
-      delivery_date: '2026-12-18',
-      status: 'approved',
-      deal_type: 'Contract',
-      delivery_type: 'FOR',
-      payment_terms: 'Advance 25%',
-      delivery_location: 'Howrah Logistics Park, Kolkata',
-      dispatched_qty: 0,
-      files_count: 16,
-      notes: '25% advance received. Packing list requested.',
-      items: [
-        { sku_idx: 0, qty: 20, unit_rate: 84200 },
-        { sku_idx: 2, qty: 10, unit_rate: 72600 },
-      ],
-    },
-    {
-      po_number: 'PO-2026-0140',
-      customer_po_number: '',
-      party_idx: 0,
-      owner_name: 'Anurag Upadhyay',
-      order_date: '2026-11-28',
-      expiry_date: '2026-12-15',
-      delivery_date: '2026-12-09',
-      status: 'delivered',
-      deal_type: 'Direct',
-      delivery_type: 'FOR',
-      payment_terms: 'Net 15',
-      delivery_location: 'MIDC Chakan Phase II, Pune',
-      dispatched_qty: 55,
-      files_count: 8,
-      notes: 'Delivered in two full truck loads (FTL).',
-      items: [{ sku_idx: 5, qty: 55, unit_rate: 39400 }],
-    },
-    {
-      po_number: 'PO-2026-0139',
-      customer_po_number: '',
-      party_idx: 8,
-      owner_name: 'Tarun Singla',
-      order_date: '2026-11-22',
-      expiry_date: '2026-12-02',
-      delivery_date: '2026-12-02',
-      status: 'cancelled',
-      deal_type: 'Direct',
-      delivery_type: 'FOR',
-      payment_terms: 'Net 15',
-      delivery_location: 'NH-24 Logistics Hub, Ghaziabad',
-      dispatched_qty: 0,
-      files_count: 2,
-      notes: 'Cancelled by buyer due to revised spec requirements.',
-      items: [{ sku_idx: 1, qty: 40, unit_rate: 31500 }],
-    },
-    {
-      po_number: 'PO-2026-0138',
-      customer_po_number: '',
-      party_idx: 1,
-      owner_name: 'Rachit K Dogra',
-      order_date: '2026-11-18',
-      expiry_date: '2026-11-30',
-      delivery_date: '2026-11-27',
-      status: 'approved',
-      deal_type: 'Reverse Auction',
-      delivery_type: 'FOR',
-      payment_terms: 'Net 30',
-      delivery_location: 'GT Road Plant 2, Karnal',
-      dispatched_qty: 42,
-      files_count: 9,
-      notes: 'Spot reverse auction award. Quality bonus cleared.',
-      items: [{ sku_idx: 7, qty: 42, unit_rate: 57900 }],
-    },
-    {
-      po_number: 'PO-2026-0137',
-      customer_po_number: 'BCF/PO/2026/09',
-      party_idx: 7,
-      owner_name: 'Anurag Upadhyay',
-      order_date: '2026-12-20',
-      expiry_date: '2027-01-10',
-      delivery_date: '2027-01-03',
-      status: 'pending_approval',
-      deal_type: 'Direct',
-      delivery_type: 'FOR',
-      payment_terms: 'Net 15',
-      delivery_location: 'Naroda GIDC Phase IV, Ahmedabad',
-      dispatched_qty: 0,
-      files_count: 2,
-      notes: 'Requested early dispatch slot if vehicle is available.',
-      items: [
-        { sku_idx: 9, qty: 18, unit_rate: 81200 },
-        { sku_idx: 3, qty: 8, unit_rate: 118200 },
-      ],
-    },
-  ]
-
-  const insertPo = db.prepare(`
+  const res = db.prepare(`
     INSERT INTO purchase_orders (
       po_number, customer_po_number, party_id, owner_name, order_date, expiry_date, delivery_date,
       status, deal_type, delivery_type, payment_terms, bill_to, ship_to, delivery_location,
       subtotal, tax_amount, total_amount, total_qty, dispatched_qty, files_count, notes, created_by
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `)
-  const insertPoItem = db.prepare(`
-    INSERT INTO purchase_order_items (
-      po_id, sku_id, sku_name, category, hsn_code, spec, qty, unit,
-      unit_rate, gst_rate, taxable_amount, tax_amount, line_total
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `)
-  const insertActivity = db.prepare(`
-    INSERT INTO po_activities (po_id, actor, action, detail, created_at)
-    VALUES (?, ?, ?, ?, ?)
-  `)
-
-  const poMap = new Map()
-  for (const po of posSeed) {
-    let subtotal = 0
-    let taxAmount = 0
-    let totalQty = 0
-    const computedItems = po.items.map((it) => {
-      const sku = skuRows[it.sku_idx]
-      const taxable = it.qty * it.unit_rate
-      const tax = taxable * (sku.gst_rate / 100)
-      subtotal += taxable
-      taxAmount += tax
-      totalQty += it.qty
-      return { sku, qty: it.qty, unit_rate: it.unit_rate, taxable, tax, total: taxable + tax }
-    })
-    const grandTotal = subtotal + taxAmount
-    const addr = partiesData[po.party_idx][9]
-    const res = insertPo.run(
-      po.po_number,
-      po.customer_po_number || null,
-      partyIds[po.party_idx],
-      po.owner_name,
-      po.order_date,
-      po.expiry_date || null,
-      po.delivery_date,
-      po.status,
-      po.deal_type,
-      po.delivery_type,
-      po.payment_terms,
-      addr,
-      po.delivery_location,
-      po.delivery_location,
-      subtotal,
-      taxAmount,
-      grandTotal,
-      totalQty,
-      po.dispatched_qty,
-      po.files_count,
-      po.notes,
-      demoUserId,
-    )
-    const poId = Number(res.lastInsertRowid)
-    poMap.set(po.po_number, { id: poId, party_id: partyIds[po.party_idx], subtotal, taxAmount, grandTotal })
-
-    for (const c of computedItems) {
-      insertPoItem.run(poId, c.sku.id, c.sku.name, c.sku.category, c.sku.hsn_code, c.sku.grade, c.qty, c.sku.unit, c.unit_rate, c.sku.gst_rate, c.taxable, c.tax, c.total)
-    }
-    insertActivity.run(poId, po.owner_name, 'created', `Created ${po.po_number} (${po.delivery_type}) totaling ₹${grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}.`, `${po.order_date} 10:15:00`)
-    if (po.status !== 'draft') {
-      insertActivity.run(poId, 'System Workflow', 'status_changed', `Status transitioned to ${po.status.replace('_', ' ')}.`, `${po.order_date} 14:40:00`)
-    }
-  }
-
-  // Invoices
-  const insertInvoice = db.prepare(`
-    INSERT INTO invoices (invoice_number, po_id, party_id, issue_date, due_date, subtotal, tax_amount, total_amount, paid_amount, status)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `)
-  const invTargets = [
-    ['INV-2026-0891', 'PO-2026-0145', '2026-12-16', '2026-12-31', 0.5, 'partial'],
-    ['INV-2026-0890', 'PO-2026-0142', '2026-12-10', '2026-12-17', 1, 'paid'],
-    ['INV-2026-0889', 'PO-2026-0140', '2026-12-01', '2026-12-16', 1, 'paid'],
-    ['INV-2026-0888', 'PO-2026-0138', '2026-11-22', '2026-12-22', 0, 'overdue'],
-    ['INV-2026-0887', 'PO-2026-0147', '2026-12-19', '2027-01-18', 0, 'unpaid'],
-  ]
-  for (const [invNo, poNo, issue, due, paidRatio, status] of invTargets) {
-    const p = poMap.get(poNo)
-    insertInvoice.run(invNo, p.id, p.party_id, issue, due, p.subtotal, p.taxAmount, p.grandTotal, Math.round(p.grandTotal * paidRatio), status)
-  }
-
-  // Shipments
-  const insertShipment = db.prepare(`
-    INSERT INTO shipments (challan_number, po_id, vehicle_number, transporter, driver_name, driver_phone, qty_dispatched, unit, dispatch_date, eta_date, origin, destination, status)
+  `).run(
+    'PO-2026-0001', 'CUST-PO-1001', partyIds[0], 'Operations', '2026-12-22', '2027-01-15', '2027-01-10',
+    'approved', 'Direct', 'FOR', 'Net 15', partiesData[0][9], partiesData[0][9], partiesData[0][9],
+    1584000, 79200, 1663200, 40, 0, 1, 'Sample demo PO (clear from Deal Settings anytime).', demoUserId,
+  )
+  const poId = Number(res.lastInsertRowid)
+  db.prepare(`
+    INSERT INTO purchase_order_items (po_id, sku_id, sku_name, category, hsn_code, spec, qty, unit, unit_rate, gst_rate, taxable_amount, tax_amount, line_total)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `)
-  insertShipment.run('CHN-2026-3041', poMap.get('PO-2026-0147').id, 'HR-45-C-8821', 'Kisan Express Logistics', 'Harpreet Singh', '9812033445', 28, 'MT', '2026-12-20', '2026-12-26', 'Karnal Silo A', 'GT Road Plant 2, Karnal', 'in_transit')
-  insertShipment.run('CHN-2026-3040', poMap.get('PO-2026-0143').id, 'MP-09-HG-4410', 'Malwa Bulk Carriers', 'Vinod Verma', '9826077889', 16, 'MT', '2026-12-19', '2026-12-23', 'Indore Refinery', 'Sanwer Road Depot, Indore', 'in_transit')
-  insertShipment.run('CHN-2026-3039', poMap.get('PO-2026-0145').id, 'GJ-01-BT-9914', 'VRL Freight Line', 'Ketan Patel', '9825044112', 30, 'MT', '2026-12-15', '2026-12-20', 'Indore Central Silo', 'Naroda GIDC Phase IV, Ahmedabad', 'delivered')
-  insertShipment.run('CHN-2026-3038', poMap.get('PO-2026-0142').id, 'TS-09-UF-2108', 'Deccan Cargo Movers', 'Ramesh Naidu', '9849011223', 15, 'MT', '2026-12-09', '2026-12-14', 'Hyderabad Hub', 'Begum Bazar Hub, Hyderabad', 'delivered')
+  `).run(poId, skuRows[4].id, skuRows[4].name, skuRows[4].category, skuRows[4].hsn_code, skuRows[4].grade, 40, 'MT', 39600, 5, 1584000, 79200, 1663200)
+  db.prepare(`INSERT INTO po_activities (po_id, actor, action, detail) VALUES (?, ?, ?, ?)`).run(poId, 'System', 'created', 'Seeded sample PO.')
 
-  // Reverse Auctions
-  const insertAuction = db.prepare(`
-    INSERT INTO auctions (rfq_number, sku_id, commodity_name, category, qty, unit, ceiling_rate, delivery_location, closes_at, status)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `)
-  const insertBid = db.prepare(`
-    INSERT INTO auction_bids (auction_id, party_id, bid_rate, lead_days, note, is_awarded)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `)
-  const auc1 = Number(insertAuction.run('RFQ-2026-0041', skuRows[0].id, '1121 Steam Basmati Rice', 'Grains & Rice', 35, 'MT', 86000, 'MIDC Chakan Phase II, Pune', '2026-12-24 18:00:00', 'live').lastInsertRowid)
-  insertBid.run(auc1, partyIds[2], 84400, 5, 'Ex-Karnal ready stock, moisture 11.6%', 0)
-  insertBid.run(auc1, partyIds[3], 83850, 4, 'Includes 25kg stitched PP bags', 0)
-  insertBid.run(auc1, partyIds[1], 83200, 6, 'Lowest landed quote incl. loading', 0)
-
-  const auc2 = Number(insertAuction.run('RFQ-2026-0040', skuRows[4].id, 'Refined Soybean Oil (Bulk)', 'Edible Oils', 20, 'MT', 108500, 'Naroda GIDC Phase IV, Ahmedabad', '2026-12-25 16:00:00', 'live').lastInsertRowid)
-  insertBid.run(auc2, partyIds[5], 105100, 3, 'SS tanker ready for morning dispatch', 0)
-  insertBid.run(auc2, partyIds[6], 106200, 5, 'Flexi-tank packed option available', 0)
-
-  const auc3 = Number(insertAuction.run('RFQ-2026-0039', skuRows[2].id, 'Chana Dal Split (Bold)', 'Pulses & Dal', 25, 'MT', 74500, 'APMC Yard Yeshwanthpur, Bengaluru', '2026-12-26 17:00:00', 'live').lastInsertRowid)
-  insertBid.run(auc3, partyIds[6], 72100, 5, 'Fresh crop, sortex clean', 0)
-  insertBid.run(auc3, partyIds[2], 72950, 4, 'Immediate dispatch available', 0)
-
-  // Purchase Bills (matching real Purchases -> Purchase Bills screen)
-  const insertBill = db.prepare(`
-    INSERT INTO purchase_bills (bill_number, bill_date, due_in_days, party_id, status, total_amount, paid_amount, added_by, updated_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `)
-  insertBill.run('BR/26-27/3055', '2026-12-22', 6, partyIds[2], 'partially_paid', 388356.664, 150000, 'Tarun Singla', null)
-  insertBill.run('KSC/2607/DS/1414', '2026-12-22', 6, partyIds[5], 'active', 18172086.258, 0, 'Rahul Gupta', 'Rahul Gupta')
-  insertBill.run('SU51302627106871', '2026-12-21', 5, partyIds[3], 'active', 139831.70, 0, 'Rahul Gupta', null)
-  insertBill.run('SU51302627106872', '2026-12-21', 5, partyIds[1], 'active', 982493.40, 0, 'Rahul Gupta', null)
-  insertBill.run('ST/26-27/3020', '2026-12-21', 5, partyIds[9], 'partially_paid', 28952.94, 12000, 'Tarun Singla', null)
-  insertBill.run('DP/26-27/1109', '2026-12-19', 2, partyIds[6], 'paid', 642810.00, 642810.00, 'Aarav Sharma', 'Aarav Sharma')
-
-  // Payment Requests (matching Accounts -> Payment Requests screen)
-  const insertPr = db.prepare(`
-    INSERT INTO payment_requests (request_id, requested_on, requested_by, party_id, purchase_bill_no, net_amount, applied_credits, tab_status)
+  db.prepare(`
+    INSERT INTO purchase_bills (bill_number, bill_date, due_in_days, party_id, status, total_amount, paid_amount, added_by)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `)
-  insertPr.run('PR-20261222-0HD5', '2026-12-22 14:59', 'Tushar Gupta', partyIds[2], 'BR/26-27/3055', 1072329.902, 0, 'partially_approved')
-  insertPr.run('PR-20261222-OAP1', '2026-12-22 14:58', 'Naman Pasricha', partyIds[5], 'KSC/2607/DS/1414', 1070541.367, 0, 'pending')
-  insertPr.run('PR-20261222-RBRU', '2026-12-22 14:43', 'Rahul Gupta', partyIds[1], 'SU51302627106872', 9145837.997, 0, 'approved')
-  insertPr.run('PR-20261222-IFKI', '2026-12-22 13:53', 'Tarun Singla', partyIds[9], 'ST/26-27/3020', 975146.60, 0, 'pending')
-  insertPr.run('PR-20261222-ADAA', '2026-12-22 13:40', 'Tarun Singla', partyIds[6], 'DP/26-27/1109', 1523452.719, 0, 'processed')
-  insertPr.run('PR-20261222-L8S1', '2026-12-22 13:40', 'Tarun Singla', partyIds[3], 'SU51302627106871', 76397.482, 0, 'rejected')
+  `).run('PB/26-27/0001', '2026-12-22', 7, partyIds[2], 'active', 388356.664, 0, 'System')
 
-  // Bank Transactions (matching Accounts -> Transactions screen)
-  const insertTxn = db.prepare(`
-    INSERT INTO bank_transactions (txn_date, txn_type, amount, reference_number, description, invoices_bills, link_status)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `)
-  insertTxn.run('2026-12-22', 'deposit', 1000000.00, 'SBINR52026122255243997', 'RTGS-SBINR52026122255243997-SURUCHI DAIRY FOODS', 'INV-2026-0891', 'linked')
-  insertTxn.run('2026-12-22', 'deposit', 10656956.22, 'CMS6043760183', 'CMS/6043760183/GRANDEUR AGROTECH LTD', 'INV-2026-0889', 'linked')
-  insertTxn.run('2026-12-18', 'withdrawal', 83246.00, 'AXISCN1571765801', 'AXISCN1571765801/Narmada Oilseeds Refinery', 'BR/26-27/3055', 'linked')
-  insertTxn.run('2026-12-18', 'withdrawal', 84521.00, 'AXISCN1571766235', 'AXISCN1571766235/Guru Ji Agro Mills', 'SU51302627106871', 'review')
-  insertTxn.run('2026-12-17', 'deposit', 450000.00, 'HDFCH01488791172', 'NEFT-Kaveri Flour & Grain Co. Advance', '', 'unlinked')
-
-  // Customer Payments (matching Cashflow -> Customer Payments screen)
-  const insertCp = db.prepare(`
-    INSERT INTO customer_payments (payment_date, payment_number, party_id, reference_number, amount, status, invoice_number)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `)
-  insertCp.run('2026-12-22', 'CP/26-27/4512', partyIds[0], 'SBINR52026122255243997', 1000000, 'not_reconciled', null)
-  insertCp.run('2026-12-22', 'CP/26-27/4511', partyIds[1], 'CMS6043760183', 10656956, 'not_reconciled', null)
-  insertCp.run('2026-12-22', 'CP/26-27/4506', partyIds[4], 'HDFCH01488791172', 450000, 'reconciled', 'INV-2026-0890')
-  insertCp.run('2026-12-21', 'CP/26-27/4502', partyIds[8], 'SBINR12026122155127301', 625000, 'not_reconciled', null)
-
-  // Conversations
-  const insertConv = db.prepare(`
-    INSERT INTO conversations (po_id, party_name, sender_name, sender_role, message, created_at)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `)
-  insertConv.run(poMap.get('PO-2026-0148').id, 'Suruchi Dairy Foods LLP', 'Rajesh Patil', 'party', 'Please confirm whether the Sugar M-30 bags are batch-stamped with ICUMSA certification.', '2026-12-20 09:42:00')
-  insertConv.run(poMap.get('PO-2026-0148').id, 'Suruchi Dairy Foods LLP', 'Aarav Sharma', 'internal', 'Confirmed — lab certificate attached to PO-2026-0148. Dispatch slot reserved for Dec 23.', '2026-12-20 10:05:00')
-  insertConv.run(poMap.get('PO-2026-0147').id, 'Grandeur Agrotech Pvt. Ltd.', 'Ritu Bansal', 'party', 'Truck HR-45-C-8821 crossed Panipat toll. Sharing live ETA shortly.', '2026-12-21 15:18:00')
-  insertConv.run(poMap.get('PO-2026-0146').id, 'Kaveri Flour & Grain Co.', 'Suresh Rao', 'party', 'Can we split the 65 MT Sharbati Wheat delivery across two weeks?', '2026-12-21 17:30:00')
+  db.prepare(`
+    INSERT INTO payment_requests (request_id, requested_on, requested_by, party_id, purchase_bill_no, net_amount, applied_credits, vendor_advance, remarks, tab_status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run('PR-20261222-DEMO', '2026-12-22 14:30', 'Operations', partyIds[2], 'PB/26-27/0001', 388356.664, 0, 0, 'Sample demo payment request', 'pending')
 }

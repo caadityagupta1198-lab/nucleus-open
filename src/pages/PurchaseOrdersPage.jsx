@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Download, Edit3, FileSearch, Maximize2, Search } from 'lucide-react'
-import { useSearchParams } from 'react-router-dom'
+import { ChevronLeft, ChevronRight, Download, Edit3, FileSearch, Maximize2, Plus, Search } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api.js'
 import PoDetailDrawer from '../components/PoDetailDrawer.jsx'
 import PoFormModal from '../components/PoFormModal.jsx'
@@ -35,7 +35,7 @@ export default function PurchaseOrdersPage() {
         search,
       })
       const res = await api(`/api/purchase-orders?${qs.toString()}`)
-      setRows(res.data)
+      setRows(res.data || [])
       setCounts(res.counts || {})
     } catch (err) {
       notify(err.message, 'error')
@@ -51,8 +51,8 @@ export default function PurchaseOrdersPage() {
   useEffect(() => {
     Promise.all([api('/api/parties'), api('/api/skus')])
       .then(([p, s]) => {
-        setParties(p)
-        setSkus(s)
+        setParties(p || [])
+        setSkus(s || [])
       })
       .catch(() => {})
   }, [])
@@ -95,14 +95,13 @@ export default function PurchaseOrdersPage() {
 
   return (
     <div style={expanded ? { position: 'fixed', inset: 0, zIndex: 55, background: '#fdfbf9', padding: 20, overflow: 'auto' } : undefined}>
-      {/* Exact nucleus.poshn.app toolbar row */}
       <div className="n-toolbar-row">
         <div className="n-search-box">
           <Search size={15} />
           <input
             id="po-search"
             type="search"
-            placeholder="Search by PO, PB, Invoice number or Customer name"
+            placeholder="Search PO, PB, Invoice # or Customer"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -118,8 +117,8 @@ export default function PurchaseOrdersPage() {
               setFilterValue('all')
             }}
           >
-            <option value="status">Filter by: Status</option>
-            <option value="deal_type">Filter by: Deal Type</option>
+            <option value="status">Filter: Status</option>
+            <option value="deal_type">Filter: Deal Type</option>
           </select>
 
           <select
@@ -128,11 +127,11 @@ export default function PurchaseOrdersPage() {
             value={filterValue}
             onChange={(e) => setFilterValue(e.target.value)}
           >
-            <option value="all">Select option</option>
+            <option value="all">All options</option>
             {filterBy === 'status' ? (
               <>
                 <option value="approved">Approved ({counts.approved || 0})</option>
-                <option value="pending_approval">Pending Approval ({counts.pending_approval || 0})</option>
+                <option value="pending_approval">Pending ({counts.pending_approval || 0})</option>
                 <option value="in_transit">In Transit ({counts.in_transit || 0})</option>
                 <option value="delivered">Delivered ({counts.delivered || 0})</option>
                 <option value="draft">Draft ({counts.draft || 0})</option>
@@ -147,7 +146,7 @@ export default function PurchaseOrdersPage() {
             )}
           </select>
 
-          <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '9px 12px' }} title="Export CSV" onClick={handleExportCsv}>
+          <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '8.5px 10px' }} title="Export CSV" onClick={handleExportCsv}>
             <Download size={15} />
           </button>
 
@@ -155,18 +154,17 @@ export default function PurchaseOrdersPage() {
             id="btn-new-po"
             type="button"
             className="btn btn-primary"
-            style={{ padding: '9.5px 22px', borderRadius: 6 }}
+            style={{ padding: '9px 18px', borderRadius: 6 }}
             onClick={() => {
               setEditingPo(null)
               setDrawerOpen(true)
             }}
           >
-            Create PO
+            <Plus size={15} /> Create PO
           </button>
         </div>
       </div>
 
-      {/* Exact nucleus.poshn.app white table card */}
       <section className="n-table-card">
         <div className="n-table-meta-bar">
           <button
@@ -176,23 +174,43 @@ export default function PurchaseOrdersPage() {
             aria-label="Expand table"
             onClick={() => setExpanded((v) => !v)}
           >
-            <Maximize2 size={16} />
+            <Maximize2 size={15} />
           </button>
 
           <div className="n-pagination">
-            <span>{rows.length > 0 ? `1 - ${rows.length} of ${counts.all ?? rows.length}` : '0 of 0'}</span>
-            <ChevronLeft size={15} style={{ opacity: 0.4 }} />
-            <ChevronRight size={15} style={{ opacity: 0.4 }} />
+            <span>{loading ? 'Loading...' : rows.length > 0 ? `1 - ${rows.length} of ${counts.all ?? rows.length}` : '0 of 0'}</span>
+            <ChevronLeft size={14} style={{ opacity: 0.4 }} />
+            <ChevronRight size={14} style={{ opacity: 0.4 }} />
           </div>
         </div>
 
         <div className="table-scroll">
           {loading ? (
-            <div className="empty-state">Loading purchase orders...</div>
+            <div className="n-loading-bar">Loading purchase orders...</div>
           ) : rows.length === 0 ? (
-            <div className="empty-state">
-              <h3>No Purchase Orders found</h3>
-              <p>Try clearing search or filters, or create a new Purchase Order.</p>
+            <div className="n-empty-card">
+              <h3>{counts.all === 0 ? 'Your workspace is clean and ready' : 'No matching Purchase Orders'}</h3>
+              <p>
+                {counts.all === 0
+                  ? 'Start by adding your real buyers/vendors and product SKUs, then create your first Purchase Order.'
+                  : 'Try clearing your search or status filter.'}
+              </p>
+              {counts.all === 0 && (
+                <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <Link to="/catalog/parties" className="n-outline-btn">Add Customers &amp; Vendors</Link>
+                  <Link to="/catalog/skus" className="n-outline-btn">Add Products &amp; SKUs</Link>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      setEditingPo(null)
+                      setDrawerOpen(true)
+                    }}
+                  >
+                    <Plus size={14} /> Create PO
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <table className="n-table">
@@ -201,45 +219,45 @@ export default function PurchaseOrdersPage() {
                   <th>Number</th>
                   <th>Status</th>
                   <th>Customer</th>
-                  <th>Total Amount</th>
-                  <th>Products</th>
-                  <th>Expiry Date</th>
-                  <th>Files</th>
-                  <th>Delivery Type</th>
-                  <th>Action</th>
+                  <th className="num">Total Amount</th>
+                  <th style={{ textAlign: 'center' }}>Items</th>
+                  <th>Expiry</th>
+                  <th style={{ textAlign: 'center' }}>Files</th>
+                  <th>Type</th>
+                  <th className="n-sticky-action">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((po) => (
                   <tr key={po.id} onClick={() => openPo(po.id)} style={{ cursor: 'pointer' }}>
-                    <td>
+                    <td className="n-nowrap">
                       {po.customer_po_number && (
-                        <div style={{ marginBottom: 4 }}>
-                          <div className="n-micro">Customer:</div>
-                          <div style={{ fontWeight: 500 }}>{po.customer_po_number}</div>
+                        <div style={{ marginBottom: 2 }}>
+                          <span className="n-micro">Cust: </span>
+                          <span style={{ fontWeight: 500 }}>{po.customer_po_number}</span>
                         </div>
                       )}
                       <div>
-                        <div className="n-micro">POSHN:</div>
-                        <div style={{ fontWeight: 600, color: '#2b2521' }}>{po.po_number}</div>
+                        <span className="n-micro">PO: </span>
+                        <span style={{ fontWeight: 600, color: '#2b2521' }}>{po.po_number}</span>
                       </div>
                     </td>
 
-                    <td>
+                    <td className="n-nowrap">
                       <span className={`n-pill n-pill-${po.status}`}>{statusLabel(po.status)}</span>
                     </td>
 
-                    <td>
+                    <td style={{ minWidth: 150 }}>
                       <div className="n-micro">{po.party_gstin || '—'}, {po.party_state}</div>
-                      <div style={{ fontWeight: 600, margin: '2px 0' }}>{po.party_name}</div>
-                      <div className="n-micro">Owner: {po.owner_name || 'Aarav Sharma'}</div>
+                      <div style={{ fontWeight: 600, margin: '1px 0' }}>{po.party_name}</div>
+                      <div className="n-micro">Owner: {po.owner_name || 'Operations'}</div>
                     </td>
 
-                    <td className="tabular" style={{ fontWeight: 500 }}>
+                    <td className="num n-nowrap tabular" style={{ fontWeight: 500 }}>
                       {formatINR3(po.total_amount)}
                     </td>
 
-                    <td>
+                    <td style={{ textAlign: 'center' }}>
                       <button
                         type="button"
                         className="n-underlined-count"
@@ -252,9 +270,9 @@ export default function PurchaseOrdersPage() {
                       </button>
                     </td>
 
-                    <td style={{ whiteSpace: 'nowrap' }}>{po.expiry_date ? formatDate(po.expiry_date) : '-'}</td>
+                    <td className="n-nowrap">{po.expiry_date ? formatDate(po.expiry_date) : '-'}</td>
 
-                    <td>
+                    <td style={{ textAlign: 'center' }}>
                       <button
                         type="button"
                         className="n-underlined-count"
@@ -267,9 +285,9 @@ export default function PurchaseOrdersPage() {
                       </button>
                     </td>
 
-                    <td>{po.delivery_type || 'FOR'}</td>
+                    <td className="n-nowrap">{po.delivery_type || 'FOR'}</td>
 
-                    <td onClick={(e) => e.stopPropagation()}>
+                    <td className="n-sticky-action n-nowrap" onClick={(e) => e.stopPropagation()}>
                       <div className="n-action-icons">
                         <button
                           type="button"
@@ -278,7 +296,7 @@ export default function PurchaseOrdersPage() {
                           aria-label={`Edit ${po.po_number}`}
                           onClick={() => openEdit(po.id)}
                         >
-                          <Edit3 size={16} />
+                          <Edit3 size={15} />
                         </button>
                         <button
                           type="button"
@@ -287,7 +305,7 @@ export default function PurchaseOrdersPage() {
                           aria-label={`Inspect ${po.po_number}`}
                           onClick={() => openPo(po.id)}
                         >
-                          <FileSearch size={16} />
+                          <FileSearch size={15} />
                         </button>
                       </div>
                     </td>

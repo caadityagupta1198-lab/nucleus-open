@@ -2202,3 +2202,223 @@ button {
     padding: 14px 14px 30px;
   }
 }
+
+/* ==========================================================================
+   Production Polish: Zero Clipping at 1280x712, Sticky Actions & Sleek Scrollbars
+   ========================================================================== */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #d7cec4 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #d7cec4;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: #bfa998;
+}
+
+.nucleus-sidebar {
+  width: 214px;
+}
+
+.nucleus-brand-slot {
+  width: 196px;
+}
+
+.nucleus-main {
+  padding: 16px 20px 32px;
+}
+
+.n-nav-item {
+  padding: 7.5px 11px;
+  font-size: 13px;
+  gap: 9px;
+}
+
+.n-nav-child {
+  padding: 6.5px 12px 6.5px 30px;
+  font-size: 12.5px;
+}
+
+/* Keep toolbar crisp on one row at 1280px */
+.n-toolbar-row {
+  flex-wrap: nowrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.n-search-box {
+  flex: 1 1 260px;
+  min-width: 200px;
+  max-width: 440px;
+  padding: 8px 12px;
+}
+
+.n-toolbar-controls {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.n-select {
+  min-width: 118px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+
+/* Compact tables so all columns fit at 1280x712 without horizontal clipping */
+.n-table {
+  font-size: 12.5px;
+}
+
+.n-table thead th {
+  font-size: 12px;
+  padding: 11px 11px;
+}
+
+.n-table tbody td {
+  padding: 10px 11px;
+}
+
+.n-nowrap {
+  white-space: nowrap;
+}
+
+.n-table th.n-sticky-action,
+.n-table td.n-sticky-action {
+  position: sticky;
+  right: 0;
+  background: #ffffff;
+  box-shadow: -6px 0 10px -10px rgba(32, 24, 18, 0.25);
+  z-index: 2;
+}
+
+.n-table thead th.n-sticky-action {
+  background: #faf8f6;
+  z-index: 3;
+}
+
+.n-table tbody tr:hover td.n-sticky-action {
+  background: #fbf8f4;
+}
+
+.n-table tbody tr.row-highlight td.n-sticky-action {
+  background: #fdf5cc;
+}
+
+.n-table tbody tr.row-highlight:hover td.n-sticky-action {
+  background: #fcf0b8;
+}
+
+.n-pill {
+  padding: 3px 9px;
+  font-size: 11px;
+}
+
+.n-pill-sent_for_approval,
+.n-pill-on_hold {
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+.n-pill-initiated {
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.n-pill-processed {
+  background: #e6f7ed;
+  color: #15803d;
+}
+
+.n-row-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #6b6159;
+}
+
+.n-loading-bar {
+  padding: 40px 24px;
+  text-align: center;
+  font-size: 13px;
+  color: #8f857d;
+}
+
+.n-empty-card {
+  padding: 48px 24px;
+  text-align: center;
+  color: #7c726a;
+}
+
+.n-empty-card h3 {
+  font-size: 15.5px;
+  color: #202020;
+  margin: 10px 0 6px;
+}
+
+.n-empty-card p {
+  font-size: 13px;
+  max-width: 420px;
+  margin: 0 auto 16px;
+}
+
+.n-danger-card {
+  margin-top: 18px;
+  background: #fffafa;
+  border: 1px solid #f2caca;
+  border-radius: 10px;
+  padding: 20px 24px;
+  max-width: 760px;
+}
+
+.n-danger-card h3 {
+  font-size: 15px;
+  color: #991b1b;
+  margin-bottom: 6px;
+}
+
+.n-summary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+
+.n-summary-chip {
+  font-size: 12px;
+  background: #ffffff;
+  border: 1px solid #ece3dc;
+  border-radius: 999px;
+  padding: 4px 11px;
+  color: #5c534c;
+  font-variant-numeric: tabular-nums;
+}
+
+.n-workflow-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 1040px) {
+  .n-toolbar-row {
+    flex-wrap: wrap;
+  }
+  .n-toolbar-controls {
+    flex-wrap: wrap;
+  }
+}

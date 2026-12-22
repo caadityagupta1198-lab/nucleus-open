@@ -59,11 +59,29 @@ export const PO_STATUS_LABELS = {
   deposit: 'Deposit',
   withdrawal: 'Withdrawal',
   partially_approved: 'Partially Approved',
+  sent_for_approval: 'Sent for Approval',
+  on_hold: 'On Hold',
+  initiated: 'Initiated',
   rejected: 'Rejected',
   processed: 'Processed',
   pending: 'Pending',
   loading: 'Loading',
   in_review: 'In Review',
+}
+
+export function formatRequestedOn(val) {
+  if (!val) return '-'
+  const normalized = String(val).includes('T') ? String(val) : String(val).replace(' ', 'T')
+  const d = new Date(normalized)
+  if (Number.isNaN(d.getTime())) return val
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  })
 }
 
 export function statusLabel(status) {

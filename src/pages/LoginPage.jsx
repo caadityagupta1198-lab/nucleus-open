@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Globe, Heart, Lock, Mail, User } from 'lucide-react'
 import { api } from '../api.js'
@@ -118,6 +118,13 @@ export default function LoginPage() {
 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [demoLoginEnabled, setDemoLoginEnabled] = useState(true)
+
+  useEffect(() => {
+    api('/api/auth/config')
+      .then((cfg) => setDemoLoginEnabled(cfg.demoLoginEnabled !== false))
+      .catch(() => {})
+  }, [])
 
   async function handleRequestOtp(e) {
     e.preventDefault()
@@ -134,7 +141,7 @@ export default function LoginPage() {
       setDemoOtpHint(res.demoOtp || '')
       if (res.demoOtp) setOtp(res.demoOtp)
       setStep(2)
-      notify('OTP generated — demo code prefilled for easy testing', 'info')
+      notify(res.demoOtp ? 'OTP generated — demo code prefilled' : 'OTP sent to your phone number', 'info')
     } catch (err) {
       setError(err.message)
     } finally {
@@ -464,19 +471,21 @@ export default function LoginPage() {
             </form>
           )}
 
-          <div className="demo-strip">
-            <span>Want to explore immediately?</span>
-            <button
-              id="btn-demo-workspace"
-              type="button"
-              className="btn btn-amber btn-block"
-              onClick={handleDemoLogin}
-              disabled={busy}
-            >
-              <span>Enter Demo Workspace</span>
-              <ArrowRight size={15} />
-            </button>
-          </div>
+          {demoLoginEnabled && (
+            <div className="demo-strip">
+              <span>Want to explore immediately?</span>
+              <button
+                id="btn-demo-workspace"
+                type="button"
+                className="btn btn-amber btn-block"
+                onClick={handleDemoLogin}
+                disabled={busy}
+              >
+                <span>Enter Demo Workspace</span>
+                <ArrowRight size={15} />
+              </button>
+            </div>
+          )}
         </div>
 
         <footer className="login-footer">

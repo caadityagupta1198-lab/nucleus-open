@@ -12,7 +12,14 @@ import {
   requireAuth,
   sanitizeUser,
 } from './auth.js'
-import { db, hashPassword, initDb, verifyPassword } from './db.js'
+import {
+  clearAllOperationalData,
+  db,
+  getOperationalCounts,
+  hashPassword,
+  initDb,
+  verifyPassword,
+} from './db.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 initDb()
@@ -159,7 +166,17 @@ app.post('/api/auth/login', (req, res) => {
   res.json({ user: sanitizeUser(user) })
 })
 
+app.get('/api/auth/config', (_req, res) => {
+  res.json({
+    demoLoginEnabled: process.env.DISABLE_DEMO_LOGIN !== 'true',
+    demoOtpEnabled: process.env.DISABLE_DEMO_OTP !== 'true',
+  })
+})
+
 app.post('/api/auth/demo', (_req, res) => {
+  if (process.env.DISABLE_DEMO_LOGIN === 'true') {
+    return res.status(403).json({ error: 'Demo login is disabled in this environment.' })
+  }
   const user = db.prepare('SELECT * FROM users WHERE email = ?').get('demo@nucleus-open.local')
     || db.prepare('SELECT * FROM users ORDER BY id ASC LIMIT 1').get()
   if (!user) return res.status(500).json({ error: 'Demo user not initialized.' })
@@ -1024,9 +1041,47 @@ app.patch('/api/purchase-bills/:id/status', (req, res) => {
   res.json(db.prepare('SELECT * FROM purchase_bills WHERE id = ?').get(id))
 })
 
+app.delete('/api/purchase-bills/:id', (req, res) => {
+  const result = db.prepare('DELETE FROM purchase_bills WHERE id = ?').run(Number(req.params.id))
+  if (result.changes === 0) return res.status(404).json({ error: 'Bill not found' })
+  res.json({ ok: true })
+})
+
 // ---------------------------------------------------------------------------
 // Payment Requests (Accounts -> Payment Requests)
 // ---------------------------------------------------------------------------
+function generateRequestId() {
+  const stamp = new Date().toISOString().slice(0, 10).replaceAll('-', '')
+  const suffix = crypto.randomBytes(2).toString('hex').toUpperCase()
+  return `PR-${stamp}-${suffix}`
+}
+
+app.get('/api/payment-requests/export/csv', (_req, res) => {
+  const rows = db
+    .prepare(`
+      SELECT r.*, p.name AS vendor_name, p.gstin AS vendor_gstin
+      FROM payment_requests r
+      JOIN parties p ON p.id = r.party_id
+      ORDER BY r.id DESC
+    `)
+    .all()
+  const esc = (v) => {
+    const s = String(v ?? '')
+    return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s
+  }
+  const lines = ['Request ID,Requested On,Requested By,Vendor,GSTIN,Purchase Bill,Net Amount,Applied Credits,Vendor Advance,Status,Remarks']
+  for (const r of rows) {
+    lines.push([
+      r.request_id, r.requested_on, r.requested_by, r.vendor_name, r.vendor_gstin,
+      r.purchase_bill_no || '', r.net_amount.toFixed(3), (r.applied_credits || 0).toFixed(3),
+      (r.vendor_advance || 0).toFixed(3), r.tab_status, r.remarks || '',
+    ].map(esc).join(','))
+  }
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+  res.setHeader('Content-Disposition', 'attachment; filename="payment-requests.csv"')
+  res.send(lines.join('\n'))
+})
+
 app.get('/api/payment-requests', (_req, res) => {
   const rows = db
     .prepare(`
@@ -1036,19 +1091,106 @@ app.get('/api/payment-requests', (_req, res) => {
       ORDER BY r.id DESC
     `)
     .all()
-  const counts = { all: rows.length }
+  const counts = {
+    all: rows.length,
+    pending: 0,
+    sent_for_approval: 0,
+    approved: 0,
+    partially_approved: 0,
+    rejected: 0,
+    cancelled: 0,
+    initiated: 0,
+    processed: 0,
+    on_hold: 0,
+  }
   for (const r of rows) counts[r.tab_status] = (counts[r.tab_status] || 0) + 1
-  res.json({ data: rows, counts })
+  res.json({
+    data: rows,
+    counts,
+    totalPendencies: counts.pending + counts.sent_for_approval + counts.partially_approved + counts.on_hold,
+  })
+})
+
+app.post('/api/payment-requests', (req, res) => {
+  const { party_id, purchase_bill_no, net_amount, applied_credits, vendor_advance, remarks, tab_status } = req.body || {}
+  const party = db.prepare('SELECT id, name FROM parties WHERE id = ?').get(Number(party_id))
+  if (!party) return res.status(400).json({ error: 'Please select a valid vendor.' })
+  if (!(Number(net_amount) > 0)) return res.status(400).json({ error: 'Net amount must be greater than 0.' })
+
+  const valid = ['pending', 'sent_for_approval', 'approved', 'partially_approved', 'on_hold']
+  const status = valid.includes(tab_status) ? tab_status : 'pending'
+  const now = new Date()
+  const requestedOn = now.toISOString().slice(0, 16).replace('T', ' ')
+  let requestId = generateRequestId()
+  while (db.prepare('SELECT 1 FROM payment_requests WHERE request_id = ?').get(requestId)) {
+    requestId = generateRequestId()
+  }
+
+  const info = db
+    .prepare(`
+      INSERT INTO payment_requests (
+        request_id, requested_on, requested_by, party_id, purchase_bill_no,
+        net_amount, applied_credits, vendor_advance, remarks, tab_status, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    `)
+    .run(
+      requestId,
+      requestedOn,
+      req.user.name,
+      party.id,
+      String(purchase_bill_no || '').trim() || null,
+      Number(net_amount),
+      Math.max(0, Number(applied_credits || 0)),
+      Math.max(0, Number(vendor_advance || 0)),
+      String(remarks || '').trim() || null,
+      status,
+    )
+  const created = db
+    .prepare(`
+      SELECT r.*, p.name AS vendor_name, p.gstin AS vendor_gstin
+      FROM payment_requests r JOIN parties p ON p.id = r.party_id WHERE r.id = ?
+    `)
+    .get(Number(info.lastInsertRowid))
+  res.status(201).json(created)
 })
 
 app.patch('/api/payment-requests/:id', (req, res) => {
   const id = Number(req.params.id)
-  const status = String(req.body?.tab_status || '')
+  const existing = db.prepare('SELECT * FROM payment_requests WHERE id = ?').get(id)
+  if (!existing) return res.status(404).json({ error: 'Payment request not found' })
+
   const valid = ['pending', 'sent_for_approval', 'approved', 'partially_approved', 'rejected', 'cancelled', 'initiated', 'processed', 'on_hold']
-  if (!valid.includes(status)) return res.status(400).json({ error: 'Invalid status' })
-  const result = db.prepare('UPDATE payment_requests SET tab_status = ? WHERE id = ?').run(status, id)
+  const nextStatus = req.body?.tab_status !== undefined ? String(req.body.tab_status) : existing.tab_status
+  if (!valid.includes(nextStatus)) return res.status(400).json({ error: 'Invalid status' })
+
+  const netAmount = req.body?.net_amount !== undefined ? Number(req.body.net_amount) : existing.net_amount
+  if (!(netAmount > 0)) return res.status(400).json({ error: 'Net amount must be greater than 0.' })
+  const appliedCredits = req.body?.applied_credits !== undefined ? Math.max(0, Number(req.body.applied_credits)) : existing.applied_credits
+  const vendorAdvance = req.body?.vendor_advance !== undefined ? Math.max(0, Number(req.body.vendor_advance)) : existing.vendor_advance
+  const remarks = req.body?.remarks !== undefined ? String(req.body.remarks).trim() : existing.remarks
+  const purchaseBillNo = req.body?.purchase_bill_no !== undefined ? (String(req.body.purchase_bill_no).trim() || null) : existing.purchase_bill_no
+  const approvedBy = ['approved', 'partially_approved', 'processed', 'rejected'].includes(nextStatus) ? req.user.name : existing.approved_by
+
+  db.prepare(`
+    UPDATE payment_requests
+    SET tab_status = ?, net_amount = ?, applied_credits = ?, vendor_advance = ?,
+        remarks = ?, purchase_bill_no = ?, approved_by = ?, updated_at = datetime('now')
+    WHERE id = ?
+  `).run(nextStatus, netAmount, appliedCredits, vendorAdvance, remarks, purchaseBillNo, approvedBy, id)
+
+  const updated = db
+    .prepare(`
+      SELECT r.*, p.name AS vendor_name, p.gstin AS vendor_gstin
+      FROM payment_requests r JOIN parties p ON p.id = r.party_id WHERE r.id = ?
+    `)
+    .get(id)
+  res.json(updated)
+})
+
+app.delete('/api/payment-requests/:id', (req, res) => {
+  const result = db.prepare('DELETE FROM payment_requests WHERE id = ?').run(Number(req.params.id))
   if (result.changes === 0) return res.status(404).json({ error: 'Payment request not found' })
-  res.json(db.prepare('SELECT * FROM payment_requests WHERE id = ?').get(id))
+  res.json({ ok: true })
 })
 
 // ---------------------------------------------------------------------------
@@ -1066,21 +1208,45 @@ app.post('/api/transactions', (req, res) => {
   if (!reference_number || !(Number(amount) > 0)) {
     return res.status(400).json({ error: 'Reference number and positive amount are required.' })
   }
-  const info = db
-    .prepare(`
-      INSERT INTO bank_transactions (txn_date, txn_type, amount, reference_number, description, invoices_bills, link_status)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `)
-    .run(
-      txn_date || new Date().toISOString().slice(0, 10),
-      txn_type === 'withdrawal' ? 'withdrawal' : 'deposit',
-      Number(amount),
-      String(reference_number).trim(),
-      String(description || '').trim() || 'Manual bank entry',
-      String(invoices_bills || '').trim(),
-      invoices_bills ? 'linked' : 'unlinked',
-    )
-  res.status(201).json(db.prepare('SELECT * FROM bank_transactions WHERE id = ?').get(Number(info.lastInsertRowid)))
+  try {
+    const info = db
+      .prepare(`
+        INSERT INTO bank_transactions (txn_date, txn_type, amount, reference_number, description, invoices_bills, link_status)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        txn_date || new Date().toISOString().slice(0, 10),
+        txn_type === 'withdrawal' ? 'withdrawal' : 'deposit',
+        Number(amount),
+        String(reference_number).trim(),
+        String(description || '').trim() || 'Manual bank entry',
+        String(invoices_bills || '').trim(),
+        invoices_bills ? 'linked' : 'unlinked',
+      )
+    res.status(201).json(db.prepare('SELECT * FROM bank_transactions WHERE id = ?').get(Number(info.lastInsertRowid)))
+  } catch (err) {
+    if (String(err.message).includes('UNIQUE')) {
+      return res.status(409).json({ error: 'A transaction with this reference number already exists.' })
+    }
+    throw err
+  }
+})
+
+app.patch('/api/transactions/:id', (req, res) => {
+  const id = Number(req.params.id)
+  const linkStatus = String(req.body?.link_status || '')
+  if (!['unlinked', 'review', 'linked', 'ignored'].includes(linkStatus)) {
+    return res.status(400).json({ error: 'Invalid link status.' })
+  }
+  const result = db.prepare('UPDATE bank_transactions SET link_status = ? WHERE id = ?').run(linkStatus, id)
+  if (result.changes === 0) return res.status(404).json({ error: 'Transaction not found' })
+  res.json(db.prepare('SELECT * FROM bank_transactions WHERE id = ?').get(id))
+})
+
+app.delete('/api/transactions/:id', (req, res) => {
+  const result = db.prepare('DELETE FROM bank_transactions WHERE id = ?').run(Number(req.params.id))
+  if (result.changes === 0) return res.status(404).json({ error: 'Transaction not found' })
+  res.json({ ok: true })
 })
 
 // ---------------------------------------------------------------------------
@@ -1098,14 +1264,77 @@ app.get('/api/customer-payments', (_req, res) => {
   res.json(rows)
 })
 
+app.post('/api/customer-payments', (req, res) => {
+  const { party_id, payment_date, reference_number, amount, invoice_number } = req.body || {}
+  const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(Number(party_id))
+  if (!party || !String(reference_number || '').trim() || !(Number(amount) > 0)) {
+    return res.status(400).json({ error: 'Customer, reference number, and amount (> 0) are required.' })
+  }
+  const prefix = getSetting('payment_prefix', 'CP/26-27/')
+  const paymentNumber = nextSequentialNumber('customer_payments', 'payment_number', prefix)
+  const invNo = String(invoice_number || '').trim() || null
+  const info = db
+    .prepare(`
+      INSERT INTO customer_payments (payment_date, payment_number, party_id, reference_number, amount, status, invoice_number)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `)
+    .run(
+      payment_date || new Date().toISOString().slice(0, 10),
+      paymentNumber,
+      party.id,
+      String(reference_number).trim(),
+      Number(amount),
+      invNo ? 'reconciled' : 'not_reconciled',
+      invNo,
+    )
+  res.status(201).json(db.prepare('SELECT * FROM customer_payments WHERE id = ?').get(Number(info.lastInsertRowid)))
+})
+
 app.patch('/api/customer-payments/:id/reconcile', (req, res) => {
   const id = Number(req.params.id)
-  const invoiceNumber = String(req.body?.invoice_number || '').trim() || null
-  const result = db
-    .prepare("UPDATE customer_payments SET status = 'reconciled', invoice_number = COALESCE(?, invoice_number) WHERE id = ?")
-    .run(invoiceNumber, id)
-  if (result.changes === 0) return res.status(404).json({ error: 'Payment not found' })
+  const payment = db.prepare('SELECT * FROM customer_payments WHERE id = ?').get(id)
+  if (!payment) return res.status(404).json({ error: 'Payment not found' })
+  const invoiceNumber = String(req.body?.invoice_number || '').trim()
+  if (!invoiceNumber) {
+    return res.status(400).json({ error: 'Please select or enter an invoice number to reconcile.' })
+  }
+  db.prepare("UPDATE customer_payments SET status = 'reconciled', invoice_number = ? WHERE id = ?").run(invoiceNumber, id)
+
+  // If a matching invoice exists in SQLite, apply this payment to its paid balance
+  const inv = db.prepare('SELECT * FROM invoices WHERE invoice_number = ?').get(invoiceNumber)
+  if (inv) {
+    const newPaid = Math.min(inv.total_amount, Number(inv.paid_amount || 0) + Number(payment.amount || 0))
+    const newStatus = newPaid >= inv.total_amount - 0.01 ? 'paid' : newPaid > 0 ? 'partial' : inv.status
+    db.prepare('UPDATE invoices SET paid_amount = ?, status = ? WHERE id = ?').run(newPaid, newStatus, inv.id)
+  }
+
   res.json(db.prepare('SELECT * FROM customer_payments WHERE id = ?').get(id))
+})
+
+app.delete('/api/customer-payments/:id', (req, res) => {
+  const result = db.prepare('DELETE FROM customer_payments WHERE id = ?').run(Number(req.params.id))
+  if (result.changes === 0) return res.status(404).json({ error: 'Payment not found' })
+  res.json({ ok: true })
+})
+
+// ---------------------------------------------------------------------------
+// Admin Data Summary & Clean Slate Reset
+// ---------------------------------------------------------------------------
+app.get('/api/admin/data-summary', (_req, res) => {
+  res.json({
+    ...getOperationalCounts(),
+    demoLoginEnabled: process.env.DISABLE_DEMO_LOGIN !== 'true',
+    demoOtpEnabled: process.env.DISABLE_DEMO_OTP !== 'true',
+    seedDemoData: process.env.SEED_DEMO_DATA === 'true',
+  })
+})
+
+app.post('/api/admin/clean-data', (req, res) => {
+  if (req.body?.confirm !== 'CLEAN_DATA') {
+    return res.status(400).json({ error: 'Confirmation phrase required.' })
+  }
+  const summary = clearAllOperationalData()
+  res.json({ ok: true, ...summary })
 })
 
 // ---------------------------------------------------------------------------

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Search, X } from 'lucide-react'
+import { Search, Trash2, X } from 'lucide-react'
 import { api } from '../api.js'
 import { useToast } from '../context/ToastContext.jsx'
 import { formatDate, formatINR3 } from '../utils/format.js'
 
 const TABS = [
+  { key: 'all', label: 'All' },
   { key: 'unlinked', label: 'Unlinked' },
   { key: 'review', label: 'Review' },
   { key: 'linked', label: 'Linked' },
@@ -15,18 +16,22 @@ export default function TransactionsPage() {
   const { notify } = useToast()
   const [rows, setRows] = useState([])
   const [counts, setCounts] = useState({})
-  const [tab, setTab] = useState('linked')
+  const [tab, setTab] = useState('all')
   const [search, setSearch] = useState('')
+  const [loading, setLoading] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
   const [form, setForm] = useState({ txn_type: 'deposit', amount: '', reference_number: '', description: '', invoices_bills: '' })
 
   const load = useCallback(async () => {
+    setLoading(true)
     try {
       const res = await api('/api/transactions')
-      setRows(res.data)
+      setRows(res.data || [])
       setCounts(res.counts || {})
     } catch (err) {
       notify(err.message, 'error')
+    } finally {
+      setLoading(false)
     }
   }, [notify])
 
@@ -47,8 +52,29 @@ export default function TransactionsPage() {
     }
   }
 
+  async function updateLinkStatus(id, linkStatus) {
+    try {
+      await api(`/api/transactions/${id}`, { method: 'PATCH', body: { link_status: linkStatus } })
+      notify(`Marked as ${linkStatus}`)
+      load()
+    } catch (err) {
+      notify(err.message, 'error')
+    }
+  }
+
+  async function handleDelete(t) {
+    if (!window.confirm(`Delete transaction ${t.reference_number}?`)) return
+    try {
+      await api(`/api/transactions/${t.id}`, { method: 'DELETE' })
+      notify('Transaction deleted', 'info')
+      load()
+    } catch (err) {
+      notify(err.message, 'error')
+    }
+  }
+
   const filtered = rows.filter((r) => {
-    if (r.link_status !== tab) return false
+    if (tab !== 'all' && r.link_status !== tab) return false
     if (!search) return true
     return [r.reference_number, r.description, r.invoices_bills].some((v) => String(v || '').toLowerCase().includes(search.toLowerCase()))
   })
@@ -60,46 +86,75 @@ export default function TransactionsPage() {
           <Search size={15} />
           <input placeholder="Search by Reference number, Customer name or Vendor name" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <button type="button" className="btn btn-primary" style={{ padding: '9.5px 18px', borderRadius: 6 }} onClick={() => setShowAdd(true)}>
-          Add Transaction
-        </button>
+        <div className="n-toolbar-controls">
+          <button type="button" className="btn btn-primary" style={{ padding: '9px 18px', borderRadius: 6 }} onClick={() => setShowAdd(true)}>
+            Add Transaction
+          </button>
+        </div>
       </div>
 
       <section className="n-table-card">
         <div className="n-seg-tabs">
           {TABS.map((t) => (
             <button key={t.key} type="button" className={`n-seg-tab ${tab === t.key ? 'active' : ''}`} onClick={() => setTab(t.key)}>
-              {t.label} ({counts[t.key] || 0})
+              {t.label} ({loading ? '·' : t.key === 'all' ? rows.length : counts[t.key] || 0})
             </button>
           ))}
         </div>
         <div className="table-scroll">
-          <table className="n-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Type</th>
-                <th>Amount</th>
-                <th>Reference Number</th>
-                <th>Description</th>
-                <th>Invoices/Bills</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 ? (
-                <tr><td colSpan={6} style={{ textAlign: 'center', padding: 36, color: '#8f857d' }}>No transactions in this tab.</td></tr>
-              ) : filtered.map((t) => (
-                <tr key={t.id}>
-                  <td>{formatDate(t.txn_date)}</td>
-                  <td><span className={`n-pill n-pill-${t.txn_type}`}>{t.txn_type === 'deposit' ? 'Deposit' : 'Withdrawal'}</span></td>
-                  <td className="tabular" style={{ fontWeight: 500 }}>{formatINR3(t.amount)}</td>
-                  <td className="tabular">{t.reference_number}</td>
-                  <td>{t.description}</td>
-                  <td>{t.invoices_bills || '-'}</td>
+          {loading ? (
+            <div className="n-loading-bar">Loading transactions...</div>
+          ) : filtered.length === 0 ? (
+            <div className="n-empty-card">
+              <h3>{rows.length === 0 ? 'No bank transactions logged yet' : 'No transactions in this tab'}</h3>
+              <p>Record deposits and withdrawals to reconcile against customer invoices and vendor bills.</p>
+            </div>
+          ) : (
+            <table className="n-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Type</th>
+                  <th className="num">Amount</th>
+                  <th>Reference #</th>
+                  <th>Description</th>
+                  <th>Invoices/Bills</th>
+                  <th className="n-sticky-action">Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {filtered.map((t) => (
+                  <tr key={t.id}>
+                    <td className="n-nowrap">{formatDate(t.txn_date)}</td>
+                    <td className="n-nowrap"><span className={`n-pill n-pill-${t.txn_type}`}>{t.txn_type === 'deposit' ? 'Deposit' : 'Withdrawal'}</span></td>
+                    <td className="num tabular n-nowrap" style={{ fontWeight: 500 }}>{formatINR3(t.amount)}</td>
+                    <td className="tabular n-nowrap">{t.reference_number}</td>
+                    <td>{t.description}</td>
+                    <td className="n-nowrap">{t.invoices_bills || '-'}</td>
+                    <td className="n-sticky-action n-nowrap">
+                      <div className="n-action-icons">
+                        <select
+                          className="n-select"
+                          style={{ minWidth: 96, padding: '4px 6px', fontSize: 11.5 }}
+                          value={t.link_status}
+                          onChange={(e) => updateLinkStatus(t.id, e.target.value)}
+                          aria-label="Update link status"
+                        >
+                          <option value="unlinked">Unlinked</option>
+                          <option value="review">Review</option>
+                          <option value="linked">Linked</option>
+                          <option value="ignored">Ignored</option>
+                        </select>
+                        <button type="button" className="btn btn-ghost btn-icon" title="Delete transaction" onClick={() => handleDelete(t)}>
+                          <Trash2 size={14} style={{ color: '#b91c1c' }} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </section>
 
