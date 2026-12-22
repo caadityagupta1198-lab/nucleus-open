@@ -1,8 +1,17 @@
 import crypto from 'node:crypto'
+import dns from 'node:dns'
 import fs from 'node:fs'
+import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+
+// Avoid Node 22 Happy Eyeballs (250ms per-address timeout) + IPv6 ENETUNREACH
+// when connecting from Render to cross-region or cold-starting Neon/Supabase Postgres.
+dns.setDefaultResultOrder('ipv4first')
+if (typeof net.setDefaultAutoSelectFamily === 'function') {
+  net.setDefaultAutoSelectFamily(false)
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -12,13 +21,30 @@ export const dbEngine = isPostgres ? 'postgres' : 'sqlite'
 let pgPool = null
 let sqliteDb = null
 
+function sanitizePgConnectionString(raw) {
+  try {
+    const u = new URL(raw)
+    u.searchParams.delete('sslmode')
+    u.searchParams.delete('channel_binding')
+    return { url: u.toString(), host: u.hostname, port: u.port || '5432' }
+  } catch {
+    return { url: raw, host: 'unknown', port: '5432' }
+  }
+}
+
 if (isPostgres) {
-  const connStr = process.env.DATABASE_URL.trim()
-  const isLocal = /localhost|127\.0\.0\.1/.test(connStr) || process.env.PGSSLMODE === 'disable'
+  const rawConn = process.env.DATABASE_URL.trim()
+  const isLocal = /localhost|127\.0\.0\.1/.test(rawConn) || process.env.PGSSLMODE === 'disable'
+  const { url, host, port } = sanitizePgConnectionString(rawConn)
+  console.log(`[DB] Configured PostgreSQL target: ${host}:${port} (ssl=${!isLocal})`)
   pgPool = new pg.Pool({
-    connectionString: connStr,
+    connectionString: url,
     ssl: isLocal ? false : { rejectUnauthorized: false },
     max: Number(process.env.PG_POOL_MAX || 10),
+    connectionTimeoutMillis: 30000,
+    idleTimeoutMillis: 30000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
   })
 } else {
   const { DatabaseSync } = await import('node:sqlite')
@@ -686,8 +712,29 @@ const SQLITE_SCHEMA = `
   );
 `
 
+async function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 export async function initDb() {
-  await db.exec(isPostgres ? PG_SCHEMA : SQLITE_SCHEMA)
+  if (isPostgres) {
+    const maxAttempts = 5
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        console.log(`[DB] Connecting to PostgreSQL (attempt ${attempt}/${maxAttempts})...`)
+        await db.exec(PG_SCHEMA)
+        console.log('[DB] PostgreSQL schema ready.')
+        break
+      } catch (err) {
+        if (attempt === maxAttempts) throw err
+        const delayMs = attempt * 2500
+        console.warn(`[DB] Attempt ${attempt} failed (${err.code || err.message}). Retrying in ${delayMs}ms...`)
+        await sleep(delayMs)
+      }
+    }
+  } else {
+    await db.exec(SQLITE_SCHEMA)
+  }
 
   await ensureColumn('payment_requests', 'vendor_advance', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0')
   await ensureColumn('payment_requests', 'remarks', 'TEXT', 'TEXT')
