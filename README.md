@@ -59,3 +59,15 @@ docker run -p 3001:3001 -v $(pwd)/data:/app/data nucleus-open
 ## License
 
 MIT — see [LICENSE](./LICENSE).
+
+## Permanent Free Cloud Database (PostgreSQL)
+
+On Render's free tier (no Persistent Disk), local SQLite resets whenever the container restarts. To keep your data permanently for free:
+
+1. Create a free PostgreSQL database on **Neon** (`https://neon.tech`) or **Supabase** (`https://supabase.com`).
+2. Copy the PostgreSQL connection string (`postgresql://...`).
+3. In Render → **Environment**, add:
+   - `DATABASE_URL` = your connection string
+4. Click **Save Changes** — Render redeploys and **Nucleus Open** automatically switches from SQLite to PostgreSQL and creates all tables.
+
+Check **Sales → Deal Settings → Data Management & Clean Slate** to confirm it says **`PostgreSQL (Permanent Cloud Storage)`**.

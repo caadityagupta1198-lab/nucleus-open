@@ -4,11 +4,12 @@ import { db } from './db.js'
 const COOKIE_NAME = 'nucleus_session'
 const SESSION_DAYS = 7
 
-export function createSession(userId, res) {
+export async function createSession(userId, res) {
   const token = crypto.randomBytes(32).toString('hex')
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString()
 
-  db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)').run(
+  await db.run(
+    'INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)',
     token,
     userId,
     expiresAt,
@@ -25,10 +26,10 @@ export function createSession(userId, res) {
   return token
 }
 
-export function clearSession(req, res) {
+export async function clearSession(req, res) {
   const token = extractToken(req)
   if (token) {
-    db.prepare('DELETE FROM sessions WHERE token = ?').run(token)
+    await db.run('DELETE FROM sessions WHERE token = ?', token)
   }
   res.clearCookie(COOKIE_NAME, { path: '/' })
 }
@@ -54,34 +55,37 @@ export function sanitizeUser(user) {
   }
 }
 
-export function getSessionUser(req) {
+export async function getSessionUser(req) {
   const token = extractToken(req)
   if (!token) return null
 
-  const row = db
-    .prepare(`
-      SELECT u.*, s.expires_at
-      FROM sessions s
-      JOIN users u ON u.id = s.user_id
-      WHERE s.token = ?
-    `)
-    .get(token)
+  const row = await db.get(
+    `SELECT u.*, s.expires_at
+     FROM sessions s
+     JOIN users u ON u.id = s.user_id
+     WHERE s.token = ?`,
+    token,
+  )
 
   if (!row) return null
   if (new Date(row.expires_at).getTime() < Date.now()) {
-    db.prepare('DELETE FROM sessions WHERE token = ?').run(token)
+    await db.run('DELETE FROM sessions WHERE token = ?', token)
     return null
   }
   return sanitizeUser(row)
 }
 
-export function requireAuth(req, res, next) {
-  const user = getSessionUser(req)
-  if (!user) {
-    return res.status(401).json({ error: 'Authentication required' })
+export async function requireAuth(req, res, next) {
+  try {
+    const user = await getSessionUser(req)
+    if (!user) {
+      return res.status(401).json({ error: 'Authentication required' })
+    }
+    req.user = user
+    next()
+  } catch (err) {
+    next(err)
   }
-  req.user = user
-  next()
 }
 
 export function makeInitials(name = 'User') {

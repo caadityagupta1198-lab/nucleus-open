@@ -144,6 +144,9 @@ export default function DealSettingsPage() {
         <section className="n-danger-card">
           <h3>Data Management &amp; Clean Slate</h3>
           <p className="cell-sub" style={{ margin: '0 0 8px' }}>
+            Database:{' '}
+            <strong>{dataSummary.databaseEngine === 'postgres' ? 'PostgreSQL (Permanent Cloud Storage)' : 'Local SQLite (set DATABASE_URL for permanent free Postgres)'}</strong>
+            <br />
             Current operational records: <strong>{dataSummary.total}</strong>. Demo login:{' '}
             <strong>{dataSummary.demoLoginEnabled ? 'Enabled' : 'Disabled'}</strong> · Inline OTP:{' '}
             <strong>{dataSummary.demoOtpEnabled ? 'Enabled' : 'Disabled'}</strong>.
