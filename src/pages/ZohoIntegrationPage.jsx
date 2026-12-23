@@ -104,7 +104,7 @@ export default function ZohoIntegrationPage() {
           <div>
             <h2 style={{ fontSize: 18 }}>Zoho Books Integration &amp; Mapping</h2>
             <div className="cell-sub">
-              Map Nucleus parties, SKUs, purchase bills, invoices, and bank payments directly to Zoho Books IDs.
+              Map Naitya Portal parties, SKUs, purchase bills, invoices, and bank payments directly to Zoho Books IDs.
               Set <code>ZOHO_ACCESS_TOKEN</code> and <code>ZOHO_ORG_ID</code> in Render Environment for live API sync.
             </div>
           </div>
@@ -140,7 +140,7 @@ export default function ZohoIntegrationPage() {
 
       {/* Entity Mapping Form */}
       <section className="n-table-card" style={{ padding: 20 }}>
-        <h3 style={{ fontSize: 15, marginBottom: 12 }}>Map Nucleus Record ↔ Zoho Books ID</h3>
+        <h3 style={{ fontSize: 15, marginBottom: 12 }}>Map Naitya Portal Record ↔ Zoho Books ID</h3>
         <form onSubmit={handleAddMapping} className="form-grid-3" style={{ alignItems: 'end', marginBottom: 18 }}>
           <div className="field">
             <label className="field-label">Entity Type</label>
@@ -154,7 +154,7 @@ export default function ZohoIntegrationPage() {
             </select>
           </div>
           <div className="field">
-            <label className="field-label">Nucleus Record *</label>
+            <label className="field-label">Naitya Portal Record *</label>
             {localOptions.length > 0 ? (
               <select
                 className="select"
@@ -195,7 +195,7 @@ export default function ZohoIntegrationPage() {
               <thead>
                 <tr>
                   <th>Type</th>
-                  <th>Nucleus Record</th>
+                  <th>Naitya Portal Record</th>
                   <th>Zoho Books ID</th>
                   <th>Zoho Label</th>
                   <th>Status</th>

@@ -15,7 +15,7 @@ const STATUS_CLS = {
 export default function IntegrationsHubPage() {
   const { notify } = useToast()
   const [data, setData] = useState(null)
-  const [slackMsg, setSlackMsg] = useState('Nucleus Open test alert: all systems operational.')
+  const [slackMsg, setSlackMsg] = useState('Naitya Portal test alert: all systems operational.')
   const [sending, setSending] = useState(false)
 
   const load = useCallback(async () => {

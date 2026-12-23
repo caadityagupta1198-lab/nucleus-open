@@ -71,7 +71,7 @@ async function hydratePo(poRow) {
 // Health
 // ---------------------------------------------------------------------------
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', app: 'nucleus-open', database: dbEngine, timestamp: new Date().toISOString() })
+  res.json({ status: 'ok', app: 'naitya-portal', database: dbEngine, timestamp: new Date().toISOString() })
 })
 
 // ---------------------------------------------------------------------------
@@ -109,7 +109,7 @@ app.post('/api/auth/otp/request', async (req, res) => {
       const form = new URLSearchParams({
         To: `+91${phone}`,
         From: fromNo,
-        Body: `Your Nucleus Open verification code is ${code}. Valid for 10 minutes.`,
+        Body: `Your Naitya Portal verification code is ${code}. Valid for 10 minutes.`,
       })
       const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
         method: 'POST',
@@ -266,7 +266,7 @@ app.get('/api/purchase-orders/export/csv', async (req, res) => {
     ].map(escapeCsv).join(','))
   }
   res.setHeader('Content-Type', 'text/csv; charset=utf-8')
-  res.setHeader('Content-Disposition', 'attachment; filename="nucleus-purchase-orders.csv"')
+  res.setHeader('Content-Disposition', 'attachment; filename="naitya-portal-purchase-orders.csv"')
   res.send(lines.join('\n'))
 })
 
@@ -1435,7 +1435,7 @@ const PORT = Number(process.env.PORT || 3001)
 initDb()
   .then(() => {
     app.listen(PORT, '0.0.0.0', () => {
-      console.log(`Nucleus Open API listening on http://localhost:${PORT} (db=${dbEngine})`)
+      console.log(`Naitya Portal API listening on http://localhost:${PORT} (db=${dbEngine})`)
     })
   })
   .catch((err) => {

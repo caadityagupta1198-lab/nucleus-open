@@ -30,7 +30,7 @@ function GuideRoute() {
   if (loading) {
     return (
       <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: 'var(--text-muted)' }}>
-        Loading Nucleus...
+        Loading Naitya Portal...
       </div>
     )
   }
@@ -61,7 +61,7 @@ function GuideRoute() {
           <NucleusWordmark />
         </Link>
         <Link to="/" className="btn btn-primary btn-sm">
-          Sign In
+          Log In
         </Link>
       </header>
       <main style={{ maxWidth: 1120, margin: '0 auto', padding: '24px 20px 48px' }}>
@@ -76,7 +76,7 @@ function ProtectedLayout({ children }) {
   if (loading) {
     return (
       <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: 'var(--text-muted)' }}>
-        Loading Nucleus...
+        Loading Naitya Portal...
       </div>
     )
   }

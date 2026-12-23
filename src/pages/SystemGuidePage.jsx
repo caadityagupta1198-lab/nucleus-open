@@ -187,7 +187,7 @@ export default function SystemGuidePage({ isPublic = false }) {
             <span className="n-pill n-pill-paid">PostgreSQL &amp; SQLite Ready</span>
           </div>
           <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--brand-brown)', margin: '0 0 6px' }}>
-            How Nucleus Open Works — Workflows, Modules &amp; Use Cases
+            How Naitya Portal Works — Workflows, Modules &amp; Use Cases
           </h1>
           <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.55 }}>
             Your end-to-end B2B Trade, Procurement, Accounts Payable/Receivable, Banking, and Zoho Books workspace.
@@ -198,7 +198,7 @@ export default function SystemGuidePage({ isPublic = false }) {
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {isPublic ? (
             <Link to="/" className="btn btn-primary">
-              <span>Go to Sign In</span>
+              <span>Log In</span>
               <ArrowRight size={15} />
             </Link>
           ) : (

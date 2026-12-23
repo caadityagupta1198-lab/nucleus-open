@@ -84,7 +84,7 @@ export default function PurchaseOrdersPage() {
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = 'nucleus-purchase-orders.csv'
+      a.download = 'naitya-portal-purchase-orders.csv'
       a.click()
       URL.revokeObjectURL(url)
       notify('Exported Purchase Orders CSV')

@@ -212,6 +212,16 @@ export default function AppShell({ children }) {
             </div>
             <div className="nucleus-avatar-cyan">{user?.avatar_initials || 'AS'}</div>
           </div>
+          <button
+            id="btn-topbar-logout"
+            type="button"
+            className="n-topbar-logout"
+            onClick={handleLogout}
+            title="Log Out of Naitya Portal"
+          >
+            <LogOut size={15} />
+            <span>Log Out</span>
+          </button>
         </div>
       </header>
 
@@ -270,7 +280,7 @@ export default function AppShell({ children }) {
               <span>Log Out</span>
             </button>
             <div className="nucleus-sidebar-copy">
-              Nucleus Open (MIT) · <FileText size={10} style={{ verticalAlign: -1 }} /> Open Source
+              Naitya Portal · <FileText size={10} style={{ verticalAlign: -1 }} /> Trade &amp; Finance
             </div>
           </div>
         </aside>

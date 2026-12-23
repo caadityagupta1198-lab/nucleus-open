@@ -8,7 +8,7 @@ import { useToast } from '../context/ToastContext.jsx'
 
 function EcosystemIllustration() {
   return (
-    <svg viewBox="0 0 600 360" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Nucleus SaaS platform modules diagram">
+    <svg viewBox="0 0 600 360" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Naitya Portal platform modules diagram">
       {/* Subtle dashed curves */}
       <path d="M98 118 C65 110, 62 160, 108 158" stroke="#4a403a" strokeWidth="1.2" strokeDasharray="4 4" fill="none" />
       <path d="M475 95 C520 92, 535 128, 505 150" stroke="#4a403a" strokeWidth="1.2" strokeDasharray="4 4" fill="none" />
@@ -203,7 +203,7 @@ export default function LoginPage() {
     try {
       const res = await api('/api/auth/demo', { method: 'POST' })
       setUser(res.user)
-      notify('Entered Nucleus Open demo workspace')
+      notify('Entered Naitya Portal demo workspace')
       navigate('/sales/purchase-orders', { replace: true })
     } catch (err) {
       setError(err.message)
@@ -238,7 +238,7 @@ export default function LoginPage() {
             to="/guide"
             className="btn btn-ghost btn-sm"
             style={{ gap: 6, color: 'var(--brand-brown)', fontWeight: 600 }}
-            title="How Nucleus Open works"
+            title="How Naitya Portal works"
           >
             <BookOpen size={15} />
             <span>System Guide</span>
@@ -348,7 +348,7 @@ export default function LoginPage() {
                 style={{ marginTop: 18 }}
                 disabled={busy}
               >
-                {busy ? 'Verifying...' : 'Verify & Open Purchase Orders'}
+                {busy ? 'Verifying...' : 'Verify & Log In'}
               </button>
               <button
                 type="button"
@@ -371,7 +371,7 @@ export default function LoginPage() {
                     id="login-email"
                     type="email"
                     className="input"
-                    placeholder="demo@nucleus-open.local"
+                    placeholder="name@naityaportal.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
@@ -394,7 +394,7 @@ export default function LoginPage() {
                 </div>
               </div>
               <button id="btn-email-login" type="submit" className="btn btn-primary btn-block" disabled={busy}>
-                {busy ? 'Signing in...' : 'Sign In'}
+                {busy ? 'Logging in...' : 'Log In'}
               </button>
             </form>
           )}
@@ -453,7 +453,7 @@ export default function LoginPage() {
                 />
               </div>
               <button id="btn-register" type="submit" className="btn btn-primary btn-block" disabled={busy}>
-                {busy ? 'Creating...' : 'Create Free Open-Source Account'}
+                {busy ? 'Creating...' : 'Create Naitya Portal Account'}
               </button>
             </form>
           )}
@@ -477,7 +477,7 @@ export default function LoginPage() {
 
         <footer className="login-footer">
           <span>
-            Nucleus Open (MIT) · Crafted with <Heart size={12} fill="#dc2626" className="heart" style={{ verticalAlign: -1 }} /> for MSMEs
+            Naitya Portal · Crafted with <Heart size={12} fill="#dc2626" className="heart" style={{ verticalAlign: -1 }} /> for MSMEs
           </span>
         </footer>
       </main>

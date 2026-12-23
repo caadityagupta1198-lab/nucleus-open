@@ -509,7 +509,7 @@ extensionsRouter.get('/zoho/mappings', async (_req, res) => {
 extensionsRouter.post('/zoho/mappings', async (req, res) => {
   const { entity_type, local_id, local_label, zoho_id, zoho_name } = req.body || {}
   if (!entity_type || !local_label || !zoho_id) {
-    return res.status(400).json({ error: 'Entity type, Nucleus label, and Zoho Books ID are required.' })
+    return res.status(400).json({ error: 'Entity type, Naitya Portal label, and Zoho Books ID are required.' })
   }
   const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
   const info = await db.run(
@@ -635,7 +635,7 @@ extensionsRouter.get('/integrations/overview', async (_req, res) => {
       header: 'Cloud Hosting & Infrastructure',
       items: [
         { vendor: 'Render', requestedFor: 'Live Web App Hosting (Active)', alternative: 'Free tier active (this app)', status: 'active', envVars: 'PORT, NODE_ENV' },
-        { vendor: 'AWS (S3 / Compute)', requestedFor: 'Cloud hosting and storage for Nucleus', alternative: 'Cloudflare R2 (10 GB free S3-compatible) + Postgres BLOB active', status: s3Configured ? 'connected' : 'ready', envVars: 'S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID' },
+        { vendor: 'AWS (S3 / Compute)', requestedFor: 'Cloud hosting and storage for Naitya Portal', alternative: 'Cloudflare R2 (10 GB free S3-compatible) + Postgres BLOB active', status: s3Configured ? 'connected' : 'ready', envVars: 'S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID' },
         { vendor: 'Google Cloud', requestedFor: 'Cloud infrastructure, hosting and analytics', alternative: 'Cloud Run free tier / GA4', status: gcpConfigured ? 'connected' : 'optional', envVars: 'GOOGLE_CLOUD_PROJECT' },
         { vendor: 'OVH Tech', requestedFor: 'Cloud hosting', alternative: 'Self-host via included Dockerfile', status: 'ready', envVars: 'Dockerfile included' },
       ],
@@ -691,7 +691,7 @@ extensionsRouter.get('/integrations/overview', async (_req, res) => {
 
 extensionsRouter.post('/integrations/slack/test', async (req, res) => {
   const url = process.env.SLACK_WEBHOOK_URL
-  const text = String(req.body?.message || `Nucleus Open alert test by ${req.user.name}`).trim()
+  const text = String(req.body?.message || `Naitya Portal alert test by ${req.user.name}`).trim()
   if (!url) {
     await logIntegration('slack', 'test_alert', 'warn', 'SLACK_WEBHOOK_URL not configured in env.', req.user.name)
     return res.json({ sent: false, message: 'Add SLACK_WEBHOOK_URL in Render Environment to send live Slack alerts.' })
