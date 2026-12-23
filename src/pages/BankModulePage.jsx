@@ -102,7 +102,7 @@ export default function BankModulePage() {
               <div key={a.id} className="detail-section">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                   <div>
-                    <div style={{ fontWeight: 700 }}>{a.bank_name} {a.is_default === 1 && <span className="n-pill n-pill-approved" style={{ marginLeft: 6 }}>Default</span>}</div>
+                    <div style={{ fontWeight: 700 }}>{a.bank_name} {Number(a.is_default) === 1 && <span className="n-pill n-pill-approved" style={{ marginLeft: 6 }}>Default</span>}</div>
                     <div className="cell-sub">{a.account_name} · {a.account_type}</div>
                   </div>
                   <button type="button" className="btn btn-ghost btn-icon" onClick={() => handleDelete(a.id)}>

@@ -135,8 +135,8 @@ export default function AuctionsPage() {
                       <div>
                         <div className="cell-primary">
                           {b.party_name}
-                          {idx === 0 && <span className="sku-more-pill" style={{ background: '#fde68a', color: '#78350f' }}>L1</span>}
-                          {b.is_awarded === 1 && <span className="badge badge-delivered" style={{ marginLeft: 6 }}>Awarded</span>}
+                          {idx === 0 && <span className="sku-more-pill" style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' }}>L1</span>}
+                          {Number(b.is_awarded) === 1 && <span className="badge badge-delivered" style={{ marginLeft: 6 }}>Awarded</span>}
                         </div>
                         <div className="cell-sub">{b.lead_days}d lead · {b.note || b.party_city}</div>
                       </div>
@@ -154,14 +154,14 @@ export default function AuctionsPage() {
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto', paddingTop: 6, borderTop: '1px solid var(--border)' }}>
-                <span className="cell-sub">Closes {formatDate(a.closes_at.slice(0, 10))}</span>
+                <span className="cell-sub">Closes {a.closes_at ? formatDate(String(a.closes_at).slice(0, 10)) : '—'}</span>
                 {a.status === 'live' ? (
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
                     onClick={() => {
                       setBidModal(a)
-                      setBidForm({ party_id: parties[0]?.id || '', bid_rate: lowestBid ? lowestBid.bid_rate - 300 : a.ceiling_rate - 500, lead_days: 4, note: '' })
+                      setBidForm({ party_id: parties[0]?.id || '', bid_rate: Math.max(0, lowestBid ? Number(lowestBid.bid_rate) - 300 : Number(a.ceiling_rate || 0) - 500), lead_days: 4, note: '' })
                     }}
                   >
                     <Gavel size={13} /> Place Bid

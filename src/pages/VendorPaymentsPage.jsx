@@ -22,7 +22,6 @@ export default function VendorPaymentsPage() {
     purchase_bill_no: '',
     bank_account_id: '',
     payment_mode: 'NEFT',
-    payment_date: () => new Date().toISOString().slice(0, 10),
     gross_amount: '',
     tds_amount: 0,
     utr_number: '',

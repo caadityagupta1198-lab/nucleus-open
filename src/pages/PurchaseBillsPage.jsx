@@ -30,7 +30,6 @@ export default function PurchaseBillsPage() {
     vendor_invoice_no: '',
     po_number: '',
     party_id: '',
-    bill_date: () => new Date().toISOString().slice(0, 10),
     due_in_days: 15,
     taxable_amount: '',
     gst_rate: 5,

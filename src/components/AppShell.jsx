@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
-  BarChart3,
   Bell,
   BookOpen,
   ChevronDown,
@@ -100,7 +99,6 @@ const NAV_TREE = [
       { to: '/integrations/bank', label: 'Bank Modules' },
     ],
   },
-  { key: 'analytics', label: 'Analytics', icon: BarChart3, to: '/insights' },
   { key: 'guide', label: 'System Guide', icon: BookOpen, to: '/guide' },
 ]
 
@@ -121,7 +119,7 @@ const ROUTE_META = {
   '/integrations': { section: 'Integrations', title: 'Tools & API Hub', group: 'integrations' },
   '/integrations/zoho': { section: 'Integrations', title: 'Zoho Books Sync', group: 'integrations' },
   '/integrations/bank': { section: 'Integrations', title: 'Bank Modules', group: 'integrations' },
-  '/insights': { section: 'Analytics', title: 'Insights', group: 'analytics' },
+  '/insights': { section: 'Home', title: 'Control Tower', group: 'home' },
   '/conversations': { section: 'Inbox', title: 'Conversations', group: 'inbox' },
   '/guide': { section: 'Resources', title: 'System Guide', group: 'guide' },
 }
@@ -134,7 +132,7 @@ export default function AppShell({ children }) {
   const [collapsed, setCollapsed] = useState(false)
   const [globalQuery, setGlobalQuery] = useState('')
 
-  const meta = ROUTE_META[location.pathname] || { section: 'Sales', title: 'Purchase Orders', group: 'sales' }
+  const meta = ROUTE_META[location.pathname] || { section: 'Home', title: 'Control Tower', group: 'home' }
   const [openGroups, setOpenGroups] = useState({
     sales: true,
     purchases: true,
@@ -166,7 +164,7 @@ export default function AppShell({ children }) {
       <header className="nucleus-topbar">
         <div className="nucleus-topbar-left">
           <div className="nucleus-brand-slot">
-            <NavLink to="/sales/purchase-orders" className="nucleus-brand-link">
+            <NavLink to="/insights" className="nucleus-brand-link" title="Go to Home">
               <NucleusWordmark />
             </NavLink>
             <button

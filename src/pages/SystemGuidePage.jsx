@@ -165,37 +165,37 @@ export default function SystemGuidePage({ isPublic = false }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 1080 }}>
       {/* Hero Banner */}
-      <section
-        className="n-table-card"
-        style={{
-          padding: '22px 24px',
-          background: 'linear-gradient(135deg, #fdfaf6 0%, #fff7eb 100%)',
-          border: '1px solid var(--border)',
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 16,
-        }}
-      >
+      <section className="home-hero" style={{ marginBottom: 0 }}>
         <div style={{ maxWidth: 700 }}>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-            <span className="n-pill n-pill-pending_approval" style={{ fontWeight: 600 }}>
-              <BookOpen size={12} style={{ marginRight: 4, verticalAlign: -2 }} />
+            <span className="home-hero-badge" style={{ marginBottom: 0 }}>
+              <BookOpen size={12} />
               System Guide
             </span>
-            <span className="n-pill n-pill-paid">PostgreSQL &amp; SQLite Ready</span>
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 600,
+                padding: '3px 9px',
+                borderRadius: 4,
+                background: 'rgba(16, 185, 129, 0.16)',
+                color: '#6ee7b7',
+                border: '1px solid rgba(16, 185, 129, 0.35)',
+              }}
+            >
+              PostgreSQL &amp; SQLite Ready
+            </span>
           </div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--brand-brown)', margin: '0 0 6px' }}>
+          <h1>
             How Naitya Portal Works — Workflows, Modules &amp; Use Cases
           </h1>
-          <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.55 }}>
+          <p>
             Your end-to-end B2B Trade, Procurement, Accounts Payable/Receivable, Banking, and Zoho Books workspace.
             Explore how each step connects, automate approvals and payouts, and follow practical setup guides below.
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="home-hero-actions">
           {isPublic ? (
             <Link to="/" className="btn btn-primary">
               <span>Log In</span>
@@ -203,8 +203,8 @@ export default function SystemGuidePage({ isPublic = false }) {
             </Link>
           ) : (
             <>
-              <Link to="/sales/purchase-orders" className="btn btn-primary btn-sm">
-                <span>Open Purchase Orders</span>
+              <Link to="/insights" className="btn btn-primary btn-sm">
+                <span>Open Home</span>
                 <ArrowRight size={14} />
               </Link>
               <Link to="/sales/deal-settings" className="btn btn-secondary btn-sm">
@@ -304,7 +304,7 @@ export default function SystemGuidePage({ isPublic = false }) {
 
               <div>
                 <h2 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <Zap size={16} color="#d97706" />
+                  <Zap size={16} color="#ee3c26" />
                   Built-In Backend Automations
                 </h2>
                 <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 10 }}>
@@ -531,19 +531,20 @@ export default function SystemGuidePage({ isPublic = false }) {
 
               <div
                 style={{
-                  border: '1px solid #fde68a',
-                  background: '#fffbeb',
-                  borderRadius: 10,
+                  border: '1px solid #e2e8f0',
+                  borderLeft: '4px solid #ee3c26',
+                  background: '#f8fafc',
+                  borderRadius: 8,
                   padding: '13px 16px',
                   fontSize: 12.5,
-                  color: '#78350f',
+                  color: '#334155',
                   lineHeight: 1.55,
                   display: 'flex',
                   alignItems: 'flex-start',
                   gap: 10,
                 }}
               >
-                <Sparkles size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                <Sparkles size={16} color="#ee3c26" style={{ flexShrink: 0, marginTop: 2 }} />
                 <div>
                   <strong>Quick Tip — Start Clean:</strong> Visit <strong>Deal Settings</strong> first to set your company name, GSTIN, default bank details, numbering prefixes (PO, INV, BILL, PR, CHN, AUC, PAY), GST/TDS defaults, and auto-approval threshold. Everything else flows automatically from those defaults.
                 </div>

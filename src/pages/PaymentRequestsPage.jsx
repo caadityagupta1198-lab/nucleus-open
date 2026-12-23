@@ -240,7 +240,7 @@ export default function PaymentRequestsPage() {
     : 0
 
   return (
-    <div style={expanded ? { position: 'fixed', inset: 0, zIndex: 55, background: '#fdfbf9', padding: 20, overflow: 'auto' } : undefined}>
+    <div style={expanded ? { position: 'fixed', inset: 0, zIndex: 55, background: '#f4f6f9', padding: 20, overflow: 'auto' } : undefined}>
       <div className="n-toolbar-row">
         <div className="n-search-box">
           <Search size={15} />
@@ -256,7 +256,7 @@ export default function PaymentRequestsPage() {
         <div className="n-toolbar-controls">
           <div style={{ textAlign: 'right', paddingRight: 8, lineHeight: 1.15 }}>
             <div className="n-micro">Total Pendencies</div>
-            <div style={{ fontWeight: 700, color: '#b42318', fontSize: 15 }}>
+            <div style={{ fontWeight: 800, color: '#ee3c26', fontSize: 15 }}>
               {loading ? '—' : totalPendencies}
             </div>
           </div>

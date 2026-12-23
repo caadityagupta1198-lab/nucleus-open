@@ -13,7 +13,7 @@ export default function CustomerPaymentsPage() {
   const [loading, setLoading] = useState(true)
 
   const [showAdd, setShowAdd] = useState(false)
-  const [form, setForm] = useState({ party_id: '', reference_number: '', amount: '', payment_date: new Date().toISOString().slice(0, 10), invoice_number: '' })
+  const [form, setForm] = useState(() => ({ party_id: '', reference_number: '', amount: '', payment_date: new Date().toISOString().slice(0, 10), invoice_number: '' }))
 
   const [reconcileRow, setReconcileRow] = useState(null)
   const [selectedInv, setSelectedInv] = useState('')

@@ -42,12 +42,13 @@ function GuideRoute() {
     )
   }
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg-canvas, #fdfbf9)' }}>
+    <div style={{ minHeight: '100vh', background: '#f4f6f9' }}>
       <header
         style={{
-          height: 58,
+          height: 60,
           background: '#fff',
-          borderBottom: '1px solid var(--border)',
+          borderTop: '3px solid #ee3c26',
+          borderBottom: '1px solid #e2e8f0',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -87,7 +88,7 @@ function ProtectedLayout({ children }) {
 function PublicRoute({ children }) {
   const { user, loading } = useAuth()
   if (loading) return null
-  if (user) return <Navigate to="/sales/purchase-orders" replace />
+  if (user) return <Navigate to="/insights" replace />
   return children
 }
 
@@ -120,7 +121,7 @@ export default function App() {
             <Route path="/insights" element={<ProtectedLayout><InsightsPage /></ProtectedLayout>} />
             <Route path="/conversations" element={<ProtectedLayout><ConversationsPage /></ProtectedLayout>} />
 
-            <Route path="*" element={<Navigate to="/sales/purchase-orders" replace />} />
+            <Route path="*" element={<Navigate to="/insights" replace />} />
           </Routes>
         </BrowserRouter>
       </AuthProvider>

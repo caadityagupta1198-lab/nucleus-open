@@ -94,7 +94,7 @@ export default function PurchaseOrdersPage() {
   }
 
   return (
-    <div style={expanded ? { position: 'fixed', inset: 0, zIndex: 55, background: '#fdfbf9', padding: 20, overflow: 'auto' } : undefined}>
+    <div style={expanded ? { position: 'fixed', inset: 0, zIndex: 55, background: '#f4f6f9', padding: 20, overflow: 'auto' } : undefined}>
       <div className="n-toolbar-row">
         <div className="n-search-box">
           <Search size={15} />
@@ -239,7 +239,7 @@ export default function PurchaseOrdersPage() {
                       )}
                       <div>
                         <span className="n-micro">PO: </span>
-                        <span style={{ fontWeight: 600, color: '#2b2521' }}>{po.po_number}</span>
+                        <span style={{ fontWeight: 700, color: '#0f172a' }}>{po.po_number}</span>
                       </div>
                     </td>
 
