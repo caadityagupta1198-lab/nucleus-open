@@ -716,6 +716,149 @@ async function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+const PG_EXTRA_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS documents (
+    id SERIAL PRIMARY KEY,
+    entity_type TEXT NOT NULL,
+    entity_id INTEGER,
+    doc_kind TEXT NOT NULL DEFAULT 'other',
+    filename TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    content_base64 TEXT NOT NULL,
+    uploaded_by TEXT,
+    created_at TEXT NOT NULL DEFAULT to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+  );
+
+  CREATE TABLE IF NOT EXISTS bank_accounts (
+    id SERIAL PRIMARY KEY,
+    account_name TEXT NOT NULL,
+    bank_name TEXT NOT NULL,
+    account_number TEXT UNIQUE NOT NULL,
+    ifsc TEXT NOT NULL,
+    branch TEXT,
+    account_type TEXT NOT NULL DEFAULT 'Current',
+    is_default INTEGER NOT NULL DEFAULT 0,
+    zoho_account_id TEXT,
+    created_at TEXT NOT NULL DEFAULT to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+  );
+
+  CREATE TABLE IF NOT EXISTS vendor_payments (
+    id SERIAL PRIMARY KEY,
+    payout_number TEXT UNIQUE NOT NULL,
+    payment_request_id INTEGER,
+    party_id INTEGER NOT NULL REFERENCES parties(id),
+    purchase_bill_no TEXT,
+    payment_date TEXT NOT NULL,
+    payment_mode TEXT NOT NULL DEFAULT 'NEFT',
+    bank_account_id INTEGER,
+    utr_number TEXT,
+    gross_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+    tds_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+    net_paid DOUBLE PRECISION NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'processed',
+    zoho_payment_id TEXT,
+    remarks TEXT,
+    created_by TEXT,
+    created_at TEXT NOT NULL DEFAULT to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+  );
+
+  CREATE TABLE IF NOT EXISTS zoho_mappings (
+    id SERIAL PRIMARY KEY,
+    entity_type TEXT NOT NULL,
+    local_id TEXT,
+    local_label TEXT NOT NULL,
+    zoho_id TEXT NOT NULL,
+    zoho_name TEXT,
+    sync_status TEXT NOT NULL DEFAULT 'mapped',
+    last_synced_at TEXT,
+    error_message TEXT,
+    created_at TEXT NOT NULL DEFAULT to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+  );
+
+  CREATE TABLE IF NOT EXISTS integration_logs (
+    id SERIAL PRIMARY KEY,
+    provider TEXT NOT NULL,
+    action TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ok',
+    summary TEXT NOT NULL,
+    created_by TEXT,
+    created_at TEXT NOT NULL DEFAULT to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+  );
+`
+
+const SQLITE_EXTRA_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS documents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_type TEXT NOT NULL,
+    entity_id INTEGER,
+    doc_kind TEXT NOT NULL DEFAULT 'other',
+    filename TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    content_base64 TEXT NOT NULL,
+    uploaded_by TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS bank_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_name TEXT NOT NULL,
+    bank_name TEXT NOT NULL,
+    account_number TEXT UNIQUE NOT NULL,
+    ifsc TEXT NOT NULL,
+    branch TEXT,
+    account_type TEXT NOT NULL DEFAULT 'Current',
+    is_default INTEGER NOT NULL DEFAULT 0,
+    zoho_account_id TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS vendor_payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    payout_number TEXT UNIQUE NOT NULL,
+    payment_request_id INTEGER,
+    party_id INTEGER NOT NULL,
+    purchase_bill_no TEXT,
+    payment_date TEXT NOT NULL,
+    payment_mode TEXT NOT NULL DEFAULT 'NEFT',
+    bank_account_id INTEGER,
+    utr_number TEXT,
+    gross_amount REAL NOT NULL DEFAULT 0,
+    tds_amount REAL NOT NULL DEFAULT 0,
+    net_paid REAL NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'processed',
+    zoho_payment_id TEXT,
+    remarks TEXT,
+    created_by TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (party_id) REFERENCES parties(id)
+  );
+
+  CREATE TABLE IF NOT EXISTS zoho_mappings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_type TEXT NOT NULL,
+    local_id TEXT,
+    local_label TEXT NOT NULL,
+    zoho_id TEXT NOT NULL,
+    zoho_name TEXT,
+    sync_status TEXT NOT NULL DEFAULT 'mapped',
+    last_synced_at TEXT,
+    error_message TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS integration_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider TEXT NOT NULL,
+    action TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ok',
+    summary TEXT NOT NULL,
+    created_by TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+`
+
 export async function initDb() {
   if (isPostgres) {
     const maxAttempts = 5
@@ -723,6 +866,7 @@ export async function initDb() {
       try {
         console.log(`[DB] Connecting to PostgreSQL (attempt ${attempt}/${maxAttempts})...`)
         await db.exec(PG_SCHEMA)
+        await db.exec(PG_EXTRA_SCHEMA)
         console.log('[DB] PostgreSQL schema ready.')
         break
       } catch (err) {
@@ -734,12 +878,46 @@ export async function initDb() {
     }
   } else {
     await db.exec(SQLITE_SCHEMA)
+    await db.exec(SQLITE_EXTRA_SCHEMA)
   }
 
+  // Payment Requests forward migrations
   await ensureColumn('payment_requests', 'vendor_advance', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0')
   await ensureColumn('payment_requests', 'remarks', 'TEXT', 'TEXT')
   await ensureColumn('payment_requests', 'approved_by', 'TEXT', 'TEXT')
   await ensureColumn('payment_requests', 'updated_at', "TEXT NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")
+  await ensureColumn('payment_requests', 'payout_mode', 'TEXT', 'TEXT')
+  await ensureColumn('payment_requests', 'bank_account_id', 'INTEGER', 'INTEGER')
+  await ensureColumn('payment_requests', 'utr_number', 'TEXT', 'TEXT')
+
+  // Parties Onboarding KYC, Bank & Zoho forward migrations
+  await ensureColumn('parties', 'trade_name', 'TEXT', 'TEXT')
+  await ensureColumn('parties', 'pan', 'TEXT', 'TEXT')
+  await ensureColumn('parties', 'udyam_number', 'TEXT', 'TEXT')
+  await ensureColumn('parties', 'distribution_type', 'TEXT', 'TEXT')
+  await ensureColumn('parties', 'bank_account_name', 'TEXT', 'TEXT')
+  await ensureColumn('parties', 'bank_account_number', 'TEXT', 'TEXT')
+  await ensureColumn('parties', 'bank_ifsc', 'TEXT', 'TEXT')
+  await ensureColumn('parties', 'bank_name', 'TEXT', 'TEXT')
+  await ensureColumn('parties', 'bank_branch', 'TEXT', 'TEXT')
+  await ensureColumn('parties', 'kyc_notes', 'TEXT', 'TEXT')
+  await ensureColumn('parties', 'zoho_contact_id', 'TEXT', 'TEXT')
+
+  // Purchase Bills GST/TDS/Document upload/Zoho forward migrations
+  await ensureColumn('purchase_bills', 'vendor_invoice_no', 'TEXT', 'TEXT')
+  await ensureColumn('purchase_bills', 'po_number', 'TEXT', 'TEXT')
+  await ensureColumn('purchase_bills', 'taxable_amount', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0')
+  await ensureColumn('purchase_bills', 'gst_rate', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0')
+  await ensureColumn('purchase_bills', 'gst_amount', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0')
+  await ensureColumn('purchase_bills', 'tds_rate', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0')
+  await ensureColumn('purchase_bills', 'tds_amount', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0')
+  await ensureColumn('purchase_bills', 'remarks', 'TEXT', 'TEXT')
+  await ensureColumn('purchase_bills', 'document_id', 'INTEGER', 'INTEGER')
+  await ensureColumn('purchase_bills', 'zoho_bill_id', 'TEXT', 'TEXT')
+
+  // Zoho mapping IDs on Invoices & SKUs
+  await ensureColumn('invoices', 'zoho_invoice_id', 'TEXT', 'TEXT')
+  await ensureColumn('skus', 'zoho_item_id', 'TEXT', 'TEXT')
 
   await ensureBaseSetup()
 
@@ -758,8 +936,10 @@ export async function getOperationalCounts() {
     'auctions',
     'purchase_bills',
     'payment_requests',
+    'vendor_payments',
     'bank_transactions',
     'customer_payments',
+    'documents',
     'conversations',
   ]
   const counts = {}
@@ -782,10 +962,14 @@ export async function clearAllOperationalData() {
     'conversations',
     'auction_bids',
     'auctions',
+    'vendor_payments',
     'payment_requests',
     'purchase_bills',
     'customer_payments',
     'bank_transactions',
+    'documents',
+    'zoho_mappings',
+    'integration_logs',
     'purchase_orders',
     'skus',
     'parties',

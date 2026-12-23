@@ -23,9 +23,11 @@ import {
   verifyPassword,
 } from './db.js'
 
+import { extensionsRouter } from './extensions.js'
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
-app.use(express.json({ limit: '1mb' }))
+app.use(express.json({ limit: '8mb' }))
 app.use(cookieParser())
 
 async function getSetting(key, fallback = '') {
@@ -97,12 +99,41 @@ app.post('/api/auth/otp/request', async (req, res) => {
   const code = String(crypto.randomInt(100000, 999999))
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString()
   await db.run('INSERT INTO otp_codes (phone, code, expires_at) VALUES (?, ?, ?)', phone, code, expiresAt)
+
+  const sid = process.env.TWILIO_ACCOUNT_SID
+  const authToken = process.env.TWILIO_AUTH_TOKEN
+  const fromNo = process.env.TWILIO_FROM_NUMBER
+  let smsSent = false
+  if (sid && authToken && fromNo) {
+    try {
+      const form = new URLSearchParams({
+        To: `+91${phone}`,
+        From: fromNo,
+        Body: `Your Nucleus Open verification code is ${code}. Valid for 10 minutes.`,
+      })
+      const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${sid}:${authToken}`).toString('base64')}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: form.toString(),
+      })
+      smsSent = r.ok
+    } catch (err) {
+      console.warn('[Twilio OTP Error]', err.message)
+    }
+  }
+
   res.json({
     ok: true,
     phone,
+    smsSent,
     expiresInSeconds: 600,
     demoOtp: process.env.DISABLE_DEMO_OTP === 'true' ? undefined : code,
-    message: 'OTP generated (demo mode active — connect an SMS provider for live delivery).',
+    message: smsSent
+      ? 'OTP sent via SMS.'
+      : 'OTP generated (demo mode active — connect Twilio env vars for live SMS delivery).',
   })
 })
 
@@ -964,14 +995,40 @@ app.put('/api/settings', async (req, res) => {
   const allowedKeys = [
     'company_name',
     'company_gstin',
+    'company_pan',
     'company_address',
+    'company_bank_name',
+    'company_bank_account',
+    'company_bank_ifsc',
     'po_prefix',
     'invoice_prefix',
+    'bill_prefix',
+    'pr_prefix',
+    'payment_prefix',
+    'challan_prefix',
+    'rfq_prefix',
     'default_payment_terms',
+    'default_delivery_type',
     'default_gst_rate',
+    'default_tds_rate',
+    'default_credit_limit',
     'auto_approve_threshold',
     'require_approval_above_threshold',
     'allow_partial_dispatch',
+    'enable_einvoice',
+    'enable_ewaybill',
+    'enable_auto_zoho_queue',
+    'zoho_org_id',
+    'zoho_region',
+    'payment_terms_list',
+    'delivery_types_list',
+    'doc_link_jira',
+    'doc_link_confluence',
+    'doc_link_coda',
+    'doc_link_figma',
+    'doc_link_retool',
+    'doc_link_frappe',
+    'doc_link_doppler',
     'currency',
   ]
   for (const key of allowedKeys) {
@@ -986,14 +1043,19 @@ app.put('/api/settings', async (req, res) => {
   res.json(await getAllSettings())
 })
 
+// Mount extended modules (documents, onboarding, bank accounts, vendor payouts, CSV import, Zoho, Slack)
+app.use('/api', extensionsRouter)
+
 // ---------------------------------------------------------------------------
 // Purchase Bills (Purchases -> Purchase Bills)
 // ---------------------------------------------------------------------------
 app.get('/api/purchase-bills', async (_req, res) => {
   const rows = await db.all(`
-    SELECT b.*, p.name AS vendor_name, p.gstin AS vendor_gstin, p.state AS vendor_state
+    SELECT b.*, p.name AS vendor_name, p.gstin AS vendor_gstin, p.state AS vendor_state,
+           d.filename AS document_filename, d.mime_type AS document_mime
     FROM purchase_bills b
     JOIN parties p ON p.id = b.party_id
+    LEFT JOIN documents d ON d.id = b.document_id
     ORDER BY b.bill_date DESC, b.id DESC
   `)
   const totalBilled = rows.reduce((s, r) => s + Number(r.total_amount), 0)
@@ -1010,18 +1072,43 @@ app.get('/api/purchase-bills', async (_req, res) => {
 })
 
 app.post('/api/purchase-bills', async (req, res) => {
-  const { bill_number, bill_date, party_id, total_amount, due_in_days } = req.body || {}
+  const {
+    bill_number, vendor_invoice_no, po_number, bill_date, party_id,
+    taxable_amount, gst_rate, gst_amount, tds_rate, tds_amount,
+    total_amount, due_in_days, remarks, document_id,
+  } = req.body || {}
   const party = await db.get('SELECT id FROM parties WHERE id = ?', Number(party_id))
   if (!party || !(Number(total_amount) > 0)) {
     return res.status(400).json({ error: 'Vendor and valid total amount are required.' })
   }
-  const billNo = String(bill_number || '').trim() || (await nextSequentialNumber('purchase_bills', 'bill_number', 'PB/26-27/'))
+  const billPrefix = await getSetting('bill_prefix', 'PB/26-27/')
+  const billNo = String(bill_number || '').trim() || (await nextSequentialNumber('purchase_bills', 'bill_number', billPrefix))
   try {
     const info = await db.run(
-      `INSERT INTO purchase_bills (bill_number, bill_date, due_in_days, party_id, status, total_amount, paid_amount, added_by)
-       VALUES (?, ?, ?, ?, 'active', ?, 0, ?)`,
-      billNo, bill_date || new Date().toISOString().slice(0, 10), Number(due_in_days || 7), party.id, Number(total_amount), req.user.name,
+      `INSERT INTO purchase_bills (
+        bill_number, vendor_invoice_no, po_number, bill_date, due_in_days, party_id, status,
+        taxable_amount, gst_rate, gst_amount, tds_rate, tds_amount, total_amount, paid_amount,
+        remarks, document_id, added_by
+      ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+      billNo,
+      String(vendor_invoice_no || '').trim() || null,
+      String(po_number || '').trim() || null,
+      bill_date || new Date().toISOString().slice(0, 10),
+      Number(due_in_days || 7),
+      party.id,
+      Number(taxable_amount || total_amount),
+      Number(gst_rate || 0),
+      Number(gst_amount || 0),
+      Number(tds_rate || 0),
+      Number(tds_amount || 0),
+      Number(total_amount),
+      String(remarks || '').trim() || null,
+      document_id ? Number(document_id) : null,
+      req.user.name,
     )
+    if (document_id) {
+      await db.run("UPDATE documents SET entity_id = ? WHERE id = ?", info.lastInsertRowid, Number(document_id))
+    }
     res.status(201).json(await db.get('SELECT * FROM purchase_bills WHERE id = ?', info.lastInsertRowid))
   } catch (err) {
     if (isUniqueViolation(err)) {

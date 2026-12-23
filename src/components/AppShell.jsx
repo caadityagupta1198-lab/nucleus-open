@@ -13,6 +13,7 @@ import {
   LogOut,
   Menu,
   Package,
+  Plug,
   Repeat,
   Search,
   ShoppingBag,
@@ -30,6 +31,7 @@ const NAV_TREE = [
     label: 'Users',
     icon: Users,
     children: [
+      { to: '/users/onboarding', label: 'Onboarding & KYC' },
       { to: '/catalog/parties', label: 'Customers & Vendors' },
     ],
   },
@@ -65,6 +67,7 @@ const NAV_TREE = [
     icon: ShoppingBag,
     children: [
       { to: '/purchases/bills', label: 'Purchase Bills' },
+      { to: '/purchases/payments', label: 'Vendor Payouts' },
     ],
   },
   { key: 'shipping', label: 'Shipping', icon: Truck, to: '/shipping' },
@@ -86,6 +89,16 @@ const NAV_TREE = [
       { to: '/cashflow/customer-payments', label: 'Customer Payments' },
     ],
   },
+  {
+    key: 'integrations',
+    label: 'Integrations',
+    icon: Plug,
+    children: [
+      { to: '/integrations', label: 'Tools & API Hub' },
+      { to: '/integrations/zoho', label: 'Zoho Books Sync' },
+      { to: '/integrations/bank', label: 'Bank Modules' },
+    ],
+  },
   { key: 'analytics', label: 'Analytics', icon: BarChart3, to: '/insights' },
 ]
 
@@ -94,13 +107,18 @@ const ROUTE_META = {
   '/sales/invoices': { section: 'Sales', title: 'Invoices', group: 'sales' },
   '/sales/deal-settings': { section: 'Sales', title: 'Deal Settings', group: 'sales' },
   '/purchases/bills': { section: 'Purchases', title: 'Purchase Bills', group: 'purchases' },
+  '/purchases/payments': { section: 'Purchases', title: 'Vendor Payouts', group: 'purchases' },
   '/purchases/auctions': { section: 'Trade', title: 'RFQs & Auctions', group: 'trade' },
   '/shipping': { section: 'Shipping', title: 'Proof & Dispatches', group: 'shipping' },
   '/catalog/skus': { section: 'Catalogue', title: 'Products & SKUs', group: 'catalogue' },
   '/catalog/parties': { section: 'Users', title: 'Customers & Vendors', group: 'users' },
+  '/users/onboarding': { section: 'Users', title: 'Onboarding & KYC', group: 'users' },
   '/accounts/payment-requests': { section: 'Accounts', title: 'Payment Requests', group: 'accounts' },
   '/accounts/transactions': { section: 'Accounts', title: 'Transactions', group: 'accounts' },
   '/cashflow/customer-payments': { section: 'Cashflow Manager', title: 'Customer Payments', group: 'cashflow' },
+  '/integrations': { section: 'Integrations', title: 'Tools & API Hub', group: 'integrations' },
+  '/integrations/zoho': { section: 'Integrations', title: 'Zoho Books Sync', group: 'integrations' },
+  '/integrations/bank': { section: 'Integrations', title: 'Bank Modules', group: 'integrations' },
   '/insights': { section: 'Analytics', title: 'Insights', group: 'analytics' },
   '/conversations': { section: 'Inbox', title: 'Conversations', group: 'inbox' },
 }
@@ -118,6 +136,7 @@ export default function AppShell({ children }) {
     sales: true,
     purchases: true,
     accounts: true,
+    integrations: true,
     cashflow: false,
     users: false,
     catalogue: false,
