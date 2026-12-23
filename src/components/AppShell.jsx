@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   BarChart3,
   Bell,
+  BookOpen,
   ChevronDown,
   ChevronRight,
   CreditCard,
@@ -100,6 +101,7 @@ const NAV_TREE = [
     ],
   },
   { key: 'analytics', label: 'Analytics', icon: BarChart3, to: '/insights' },
+  { key: 'guide', label: 'System Guide', icon: BookOpen, to: '/guide' },
 ]
 
 const ROUTE_META = {
@@ -121,6 +123,7 @@ const ROUTE_META = {
   '/integrations/bank': { section: 'Integrations', title: 'Bank Modules', group: 'integrations' },
   '/insights': { section: 'Analytics', title: 'Insights', group: 'analytics' },
   '/conversations': { section: 'Inbox', title: 'Conversations', group: 'inbox' },
+  '/guide': { section: 'Resources', title: 'System Guide', group: 'guide' },
 }
 
 export default function AppShell({ children }) {

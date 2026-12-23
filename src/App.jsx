@@ -18,9 +18,58 @@ import PurchaseBillsPage from './pages/PurchaseBillsPage.jsx'
 import PurchaseOrdersPage from './pages/PurchaseOrdersPage.jsx'
 import ShippingPage from './pages/ShippingPage.jsx'
 import SkusPage from './pages/SkusPage.jsx'
+import SystemGuidePage from './pages/SystemGuidePage.jsx'
 import TransactionsPage from './pages/TransactionsPage.jsx'
 import VendorPaymentsPage from './pages/VendorPaymentsPage.jsx'
 import ZohoIntegrationPage from './pages/ZohoIntegrationPage.jsx'
+import NucleusWordmark from './components/NucleusWordmark.jsx'
+import { Link } from 'react-router-dom'
+
+function GuideRoute() {
+  const { user, loading } = useAuth()
+  if (loading) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: 'var(--text-muted)' }}>
+        Loading Nucleus...
+      </div>
+    )
+  }
+  if (user) {
+    return (
+      <AppShell>
+        <SystemGuidePage />
+      </AppShell>
+    )
+  }
+  return (
+    <div style={{ minHeight: '100vh', background: 'var(--bg-canvas, #fdfbf9)' }}>
+      <header
+        style={{
+          height: 58,
+          background: '#fff',
+          borderBottom: '1px solid var(--border)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '0 24px',
+          position: 'sticky',
+          top: 0,
+          zIndex: 10,
+        }}
+      >
+        <Link to="/" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>
+          <NucleusWordmark />
+        </Link>
+        <Link to="/" className="btn btn-primary btn-sm">
+          Sign In
+        </Link>
+      </header>
+      <main style={{ maxWidth: 1120, margin: '0 auto', padding: '24px 20px 48px' }}>
+        <SystemGuidePage isPublic />
+      </main>
+    </div>
+  )
+}
 
 function ProtectedLayout({ children }) {
   const { user, loading } = useAuth()
@@ -50,6 +99,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<PublicRoute><LoginPage /></PublicRoute>} />
             <Route path="/login" element={<Navigate to="/" replace />} />
+            <Route path="/guide" element={<GuideRoute />} />
 
             <Route path="/sales/purchase-orders" element={<ProtectedLayout><PurchaseOrdersPage /></ProtectedLayout>} />
             <Route path="/sales/invoices" element={<ProtectedLayout><InvoicesPage /></ProtectedLayout>} />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { ArrowRight, Globe, Heart, Lock, Mail, User } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowRight, BookOpen, Heart, Lock, Mail, User } from 'lucide-react'
 import { api } from '../api.js'
 import NucleusWordmark from '../components/NucleusWordmark.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -73,7 +73,7 @@ function EcosystemIllustration() {
       <rect x="81" y="226" width="14" height="10" rx="2" fill="#ffffff" />
       <line x1="84" y1="230" x2="92" y2="230" stroke="#f59e0b" strokeWidth="1.5" strokeLinecap="round" />
 
-      {/* Brown Module Pills matching nucleus.poshn.app */}
+      {/* Brown Module Pills */}
       <g fontFamily="Inter, sans-serif" fontSize="11.5" fontWeight="600" fill="#ffffff" textAnchor="middle">
         <rect x="120" y="64" width="84" height="24" rx="12" fill="#623922" />
         <text x="162" y="80">Integrations</text>
@@ -234,28 +234,15 @@ export default function LoginPage() {
 
       <main className="login-panel">
         <header className="login-topbar">
-          <a
-            href="https://www.linkedin.com/company/poshn"
-            target="_blank"
-            rel="noreferrer"
-            className="login-icon-link"
-            aria-label="Poshn LinkedIn"
-            title="Poshn on LinkedIn"
+          <Link
+            to="/guide"
+            className="btn btn-ghost btn-sm"
+            style={{ gap: 6, color: 'var(--brand-brown)', fontWeight: 600 }}
+            title="How Nucleus Open works"
           >
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M6.94 8.5H3.56V19.5H6.94V8.5ZM5.25 3.5C4.14 3.5 3.25 4.39 3.25 5.5C3.25 6.6 4.14 7.5 5.25 7.5C6.35 7.5 7.25 6.6 7.25 5.5C7.25 4.39 6.35 3.5 5.25 3.5ZM20.44 13.02C20.44 9.88 18.76 8.22 16.16 8.22C14.37 8.22 13.48 9.2 13.02 9.93V8.5H9.65C9.7 9.48 9.65 19.5 9.65 19.5H13.02V13.36C13.02 13.02 13.05 12.69 13.15 12.45C13.42 11.78 14.03 11.09 15.07 11.09C16.41 11.09 17.07 12.11 17.07 13.6V19.5H20.44V13.02Z" />
-            </svg>
-          </a>
-          <a
-            href="https://poshn.co/"
-            target="_blank"
-            rel="noreferrer"
-            className="login-icon-link"
-            aria-label="Poshn Website"
-            title="Visit poshn.co"
-          >
-            <Globe size={18} />
-          </a>
+            <BookOpen size={15} />
+            <span>System Guide</span>
+          </Link>
         </header>
 
         <div className="login-form-wrap">
